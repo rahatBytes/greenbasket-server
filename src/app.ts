@@ -10,6 +10,7 @@ import { globalLimiter } from './middlewares/rateLimit';
 import { globalErrorHandler } from './middlewares/globalErrorHandler';
 import notFound from './middlewares/notFound';
 import { ensureDb } from './middlewares/ensureDb';
+import sanitize from './middlewares/sanitize';
 import healthRoute from './modules/health/health.route';
 import userRoute from './modules/user/user.route';
 import storeRoute from './modules/store/store.route';
@@ -40,6 +41,7 @@ app.all('/api/auth/*splat', async (req, res, next) => {
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
+app.use(sanitize);
 app.use(cookieParser());
 
 app.get('/', (_req, res) => {
