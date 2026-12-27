@@ -11,7 +11,7 @@ import type {
 } from './user.validation';
 
 export const completeRegistration = catchAsync(async (req, res) => {
-  if (!req.authUser || !req.user) throw ApiError.unauthorized();
+  if (!req.authUser) throw ApiError.unauthorized();
   const data = await userService.completeRegistration(
     req.authUser,
     req.body as CompleteRegistrationInput

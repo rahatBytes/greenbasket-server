@@ -7,6 +7,23 @@ import { User } from '../modules/user/user.model';
 import ApiError from '../utils/ApiError';
 import catchAsync from '../utils/catchAsync';
 
+export const requireSession = catchAsync(async (req, _res, next) => {
+  const auth = await getAuth();
+  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+
+  if (!session?.user) {
+    throw ApiError.unauthorized('Authentication required', 'UNAUTHENTICATED');
+  }
+
+  req.authUser = {
+    id: session.user.id,
+    email: session.user.email,
+    name: session.user.name,
+    image: session.user.image,
+  };
+  next();
+});
+
 export const requireAuth = catchAsync(async (req, _res, next) => {
   const auth = await getAuth();
   const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });

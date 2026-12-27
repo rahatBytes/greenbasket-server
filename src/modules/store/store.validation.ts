@@ -9,7 +9,7 @@ const storeFields = {
     .trim()
     .regex(/^[0-9+\-\s]{6,20}$/, 'Enter a valid phone number')
     .optional(),
-  coverImage: z.union([z.string().trim().url().max(1000), z.literal(''), z.undefined()]),
+  coverImage: z.union([z.string().trim().url().max(1000), z.literal('')]).optional(),
 };
 
 export const createStoreSchema = z.object(storeFields);

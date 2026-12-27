@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const optionalPhotoUrl = z.union([z.string().trim().url().max(500), z.literal(''), z.undefined()]);
+const optionalPhotoUrl = z.union([z.string().trim().url().max(500), z.literal('')]).optional();
 
 export const completeRegistrationSchema = z.object({
   role: z.enum(['customer', 'manager']),

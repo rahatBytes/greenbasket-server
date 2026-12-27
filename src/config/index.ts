@@ -28,7 +28,7 @@ const config = {
   sslIsLive: env('SSLCOMMERZ_IS_LIVE', 'false') === 'true',
 
   geminiApiKey: env('GEMINI_API_KEY'),
-  geminiModel: env('GEMINI_MODEL', 'gemini-2.5-flash'),
+  geminiModel: env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
 
   resendApiKey: env('RESEND_API_KEY'),
   mailFrom: env('MAIL_FROM', 'GreenBasket <onboarding@resend.dev>'),

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireRole } from '../../middlewares/auth';
+import { requireAuth, requireRole, requireSession } from '../../middlewares/auth';
 import validateRequest from '../../middlewares/validateRequest';
 import * as userController from './user.controller';
 import {
@@ -14,7 +14,7 @@ const router = Router();
 
 router.post(
   '/registration/complete',
-  requireAuth,
+  requireSession,
   validateRequest({ body: completeRegistrationSchema }),
   userController.completeRegistration
 );

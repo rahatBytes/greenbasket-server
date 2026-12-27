@@ -76,7 +76,7 @@ const statusHistorySchema = new Schema<IStatusHistoryEntry>(
 const orderSchema = new Schema<IOrder>(
   {
     orderNumber: { type: String, required: true, unique: true },
-    checkoutGroupId: { type: String, required: true, index: true },
+    checkoutGroupId: { type: String, required: true },
     customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     storeId: { type: Schema.Types.ObjectId, ref: 'Store', required: true },
     items: { type: [orderItemSchema], required: true },

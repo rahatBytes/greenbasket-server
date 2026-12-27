@@ -66,9 +66,11 @@ async function markTerminal(
   }
 
   const orders = await Order.find({ _id: { $in: tx.orderIds } });
-  for (const order of orders) await restockOrderItems(order.items);
+  for (const order of orders) {
+    if (order.orderStatus !== 'cancelled') await restockOrderItems(order.items);
+  }
   await Order.updateMany(
-    { _id: { $in: tx.orderIds } },
+    { _id: { $in: tx.orderIds }, orderStatus: { $ne: 'cancelled' } },
     {
       $set: {
         orderStatus: 'cancelled',
@@ -114,8 +116,8 @@ export async function syncPaymentResult(params: {
     );
   }
 
-  // Success path: validate with SSLCommerz when val_id is available.
-  let isValid = true;
+  // Success path: SSLCommerz validation with val_id is mandatory.
+  let isValid = Boolean(params.valId);
   if (params.valId) {
     try {
       const ssl = new SSLCommerzPayment(config.sslStoreId, config.sslStorePass, config.sslIsLive);
