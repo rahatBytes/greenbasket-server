@@ -45,7 +45,7 @@ export const stream = catchAsync(async (req: Request, res: Response) => {
 
   const controller = new AbortController();
   const onAbort = () => controller.abort();
-  req.on('close', onAbort);
+  res.on('close', onAbort);
   const timeout = setTimeout(() => controller.abort(), 25000);
 
   try {
@@ -59,7 +59,7 @@ export const stream = catchAsync(async (req: Request, res: Response) => {
     });
   } finally {
     clearTimeout(timeout);
-    req.off('close', onAbort);
+    res.off('close', onAbort);
     if (!res.writableEnded) res.end();
   }
 });
