@@ -15,6 +15,8 @@ import userRoute from './modules/user/user.route';
 import storeRoute from './modules/store/store.route';
 import productRoute from './modules/product/product.route';
 import cartRoute from './modules/cart/cart.route';
+import orderRoute from './modules/order/order.route';
+import paymentRoute from './modules/payment/payment.route';
 
 const app = express();
 
@@ -48,6 +50,8 @@ app.use('/api/v1/users', userRoute);
 app.use('/api/v1/stores', storeRoute);
 app.use('/api/v1/products', productRoute);
 app.use('/api/v1/cart', cartRoute);
+app.use('/api/v1/orders', orderRoute);
+app.use('/api/v1/payments', paymentRoute);
 
 app.use(notFound);
 app.use(globalErrorHandler);
