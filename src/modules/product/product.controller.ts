@@ -61,12 +61,11 @@ export const updateProduct = catchAsync(async (req, res) => {
   const store = { _id: req.store._id, name: req.store.name };
   const existing = await productService.findOwnedProduct(req.params.id as string, store);
 
-  let data;
   if (req.file) {
     const imageUrl = await uploadProductImage(req.file);
     await productService.updateProductImage(existing, imageUrl);
   }
-  data = await productService.updateProduct(
+  const data = await productService.updateProduct(
     req.params.id as string,
     req.body as UpdateProductInput,
     store

@@ -54,10 +54,6 @@ export const globalErrorHandler = (
     code = 'DUPLICATE_KEY';
     message = 'Duplicate value';
     details = Object.keys(keyValue);
-  } else if (typeof err === 'object' && err !== null && (err as Error).name === 'JsonWebTokenError') {
-    statusCode = 401;
-    code = 'UNAUTHENTICATED';
-    message = 'Invalid token';
   } else if (err instanceof SyntaxError && 'body' in err) {
     statusCode = 400;
     code = 'INVALID_JSON';

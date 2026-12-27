@@ -4,6 +4,7 @@ import ApiError from '../../utils/ApiError';
 import catchAsync from '../../utils/catchAsync';
 import sendResponse from '../../utils/sendResponse';
 import { PAYMENT_METHODS } from '../../config/constants';
+import { Order } from '../order/order.model';
 import * as paymentService from './payment.service';
 import type { TransactionsQuery } from './payment.validation';
 
@@ -99,7 +100,7 @@ export const getTransactionStatus = catchAsync(async (req: Request, res: Respons
     throw ApiError.notFound('Transaction not found', 'TRANSACTION_NOT_FOUND');
   }
 
-  const orders = await (await import('../order/order.model')).Order.find({
+  const orders = await Order.find({
     _id: { $in: transaction.orderIds },
   })
     .select('orderNumber storeId totalAmount orderStatus paymentStatus')

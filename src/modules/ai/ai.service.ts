@@ -6,6 +6,7 @@ import { Product } from '../product/product.model';
 import { Store } from '../store/store.model';
 import { SYSTEM_PROMPT } from './ai.prompt';
 import ApiError from '../../utils/ApiError';
+import { escapeRegex } from '../../utils/helpers';
 
 type HistoryTurn = { role: 'user' | 'model'; content: string };
 
@@ -25,7 +26,6 @@ type AiReply = {
   conversationId: string;
 };
 
-const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_TURNS = 6;
 const MAX_OUTPUT_TOKENS = 700;
 
@@ -49,9 +49,12 @@ const sanitizeHistory = (history: unknown): HistoryTurn[] => {
 };
 
 const extractBudget = (message: string): number | null => {
-  const match = message.match(/(?:under|within|below|less than|max|maximum)?\s*(\d{2,6})\s*(?:taka|tk|bdt|৳)?/i);
-  if (!match) return null;
-  const value = Number(match[1]);
+  const match = message.match(
+    /(?:(?:under|within|below|less than|max|maximum)\s*(\d{2,6}))|(?:(\d{2,6})\s*(?:taka|tk|bdt|৳))/i
+  );
+  const raw = match?.[1] ?? match?.[2];
+  if (!raw) return null;
+  const value = Number(raw);
   return Number.isFinite(value) && value > 0 ? value : null;
 };
 
@@ -85,9 +88,8 @@ const findCatalogueProducts = async (message: string): Promise<CatalogueItem[]> 
     .slice(0, 6);
 
   if (keywords.length > 0) {
-    filter.$or = keywords.map((word) => ({
-      $or: [{ name: new RegExp(word, 'i') }, { description: new RegExp(word, 'i') }],
-    }));
+    const keywordRegex = new RegExp(keywords.map(escapeRegex).join('|'), 'i');
+    filter.$or = [{ name: keywordRegex }, { description: keywordRegex }];
   }
 
   let products = await Product.find(filter)
@@ -162,18 +164,9 @@ export async function generateReply(
   message: string,
   rawHistory: unknown
 ): Promise<AiReply> {
-  const trimmed = message.trim();
-  if (!trimmed) throw ApiError.badRequest('Message is required', 'VALIDATION_ERROR');
-  if (trimmed.length > MAX_MESSAGE_LENGTH) {
-    throw ApiError.badRequest(
-      `Message must be ${MAX_MESSAGE_LENGTH} characters or fewer`,
-      'VALIDATION_ERROR'
-    );
-  }
-
   const history = sanitizeHistory(rawHistory);
-  const catalogue = await findCatalogueProducts(trimmed);
-  const contents = buildContents(trimmed, history, catalogue);
+  const catalogue = await findCatalogueProducts(message);
+  const contents = buildContents(message, history, catalogue);
   const ai = getAiClient();
 
   const response = await ai.models.generateContent({
@@ -208,26 +201,16 @@ export async function streamReply(
   rawHistory: unknown,
   handlers: StreamHandlers
 ) {
-  const trimmed = message.trim();
-  if (!trimmed) {
-    handlers.onError('VALIDATION_ERROR', 'Message is required');
-    return;
-  }
-  if (trimmed.length > MAX_MESSAGE_LENGTH) {
-    handlers.onError('VALIDATION_ERROR', `Message must be ${MAX_MESSAGE_LENGTH} characters or fewer`);
-    return;
-  }
-
   handlers.onStatus('thinking');
   const history = sanitizeHistory(rawHistory);
-  const catalogue = await findCatalogueProducts(trimmed);
+  const catalogue = await findCatalogueProducts(message);
   handlers.onStatus('searching_catalog');
   handlers.onProducts(catalogue);
 
-  const contents = buildContents(trimmed, history, catalogue);
-  const ai = getAiClient();
+  const contents = buildContents(message, history, catalogue);
 
   try {
+    const ai = getAiClient();
     const stream = await ai.models.generateContentStream({
       model: config.geminiModel,
       contents,

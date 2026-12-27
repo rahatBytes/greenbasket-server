@@ -51,7 +51,6 @@ export const ORDER_PAYMENT_STATUSES = ['Unpaid', 'Paid', 'Failed', 'Cancelled'] 
 export const TRANSACTION_STATUSES = ['pending', 'paid', 'failed', 'cancelled'] as const;
 export const REFUND_STATUSES = ['none', 'manual_refund_pending'] as const;
 
-export const DELIVERY_CHARGE = 60;
 export const LOW_STOCK_MAX = 5;
 
 export const PAYMENT_METHODS = [

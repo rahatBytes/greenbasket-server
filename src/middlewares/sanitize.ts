@@ -13,8 +13,7 @@ const sanitizeValue = (value: unknown): unknown => {
   return value;
 };
 
-export const sanitize = (_req: Request, _res: Response, next: NextFunction) => {
-  const req = _req;
+export const sanitize = (req: Request, _res: Response, next: NextFunction) => {
   if (req.body && typeof req.body === 'object') {
     req.body = sanitizeValue(req.body);
   }

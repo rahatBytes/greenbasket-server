@@ -26,9 +26,3 @@ export const buildMeta = (page: number, limit: number, total: number) => ({
 });
 
 export const round2 = (value: number): number => Math.round(value * 100) / 100;
-
-export const toOptionalString = (value: unknown): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};

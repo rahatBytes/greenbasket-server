@@ -1,4 +1,4 @@
-import type { ClientSession, Types } from 'mongoose';
+import type { Types } from 'mongoose';
 import mongoose from 'mongoose';
 import { Order } from './order.model';
 import { Product } from '../product/product.model';
@@ -8,12 +8,11 @@ import { Cart } from '../cart/cart.model';
 import { Transaction } from '../payment/payment.model';
 import { initPayment } from '../payment/payment.service';
 import type { CheckoutInput, OrdersQuery, UpdateOrderStatusInput } from './order.validation';
-import { ALLOWED_TRANSITIONS } from '../../config/constants';
+import { ALLOWED_TRANSITIONS, type OrderStatus } from '../../config/constants';
 import config from '../../config';
 import ApiError from '../../utils/ApiError';
 import { buildMeta, getPagination, parseObjectId, round2 } from '../../utils/helpers';
-
-type OrderStatus = (typeof import('../../config/constants').ORDER_STATUS)[number];
+import { restockOrderItems } from '../../utils/inventory';
 
 function generateOrderNumber(): string {
   const now = new Date();
@@ -22,15 +21,6 @@ function generateOrderNumber(): string {
   const dd = String(now.getDate()).padStart(2, '0');
   const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
   return `GB-${yy}${mm}${dd}-${suffix}`;
-}
-
-async function restockOrderItems(order: { items: { productId: Types.ObjectId; quantity: number }[] }) {
-  const bulk = order.items.map((item) => ({
-    updateOne: { filter: { _id: item.productId }, update: { $inc: { stock: item.quantity } } },
-  }));
-  if (bulk.length > 0) {
-    await Product.bulkWrite(bulk);
-  }
 }
 
 export async function checkout(
@@ -68,7 +58,8 @@ export async function checkout(
       const products = await Product.find({ _id: { $in: productIds } }).session(session);
       const productMap = new Map(products.map((product) => [product._id.toString(), product]));
 
-      // Validate cart items.
+      // Validate cart items and cache their stores.
+      const stores = new Map<string, { _id: Types.ObjectId; name: string }>();
       for (const item of cart.items) {
         const product = productMap.get(item.productId.toString());
         if (!product || !product.isActive) {
@@ -88,6 +79,7 @@ export async function checkout(
             'STORE_UNAVAILABLE'
           );
         }
+        stores.set(store._id.toString(), { _id: store._id, name: store.name });
         if (item.quantity > product.stock) {
           throw ApiError.conflict(
             `Not enough stock for ${product.name}`,
@@ -118,8 +110,7 @@ export async function checkout(
 
       for (const item of cart.items) {
         const product = productMap.get(item.productId.toString())!;
-        const storeDoc = await Store.findById(product.storeId).session(session);
-        const store = { _id: storeDoc!._id, name: storeDoc!.name };
+        const store = stores.get(product.storeId.toString())!;
         const hasDiscount =
           product.discountedPrice != null && product.discountedPrice < product.regularPrice;
         const unitPrice = hasDiscount ? (product.discountedPrice as number) : product.regularPrice;
@@ -267,13 +258,13 @@ export async function checkout(
   };
 }
 
-export async function rollbackFailedCheckout(params: {
+async function rollbackFailedCheckout(params: {
   transactionId: string;
   orderIds: Types.ObjectId[];
 }) {
   const orders = await Order.find({ _id: { $in: params.orderIds } });
   for (const order of orders) {
-    await restockOrderItems(order);
+    await restockOrderItems(order.items);
   }
   await Order.updateMany(
     { _id: { $in: params.orderIds } },
@@ -363,7 +354,7 @@ export async function cancelOrder(
   });
   await order.save();
 
-  await restockOrderItems(order);
+  await restockOrderItems(order.items);
 
   if (wasPaid) {
     await Transaction.updateOne(
@@ -424,7 +415,7 @@ export async function updateOrderStatus(
 
   if (input.status === 'cancelled') {
     order.cancelReason = input.note;
-    await restockOrderItems(order);
+    await restockOrderItems(order.items);
     if (order.paymentStatus === 'Paid') {
       order.paymentStatus = 'Paid';
       await Transaction.updateOne(

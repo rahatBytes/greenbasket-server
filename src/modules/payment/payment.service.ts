@@ -2,11 +2,12 @@ import SSLCommerzPayment from 'sslcommerz-lts';
 import type { Types } from 'mongoose';
 import { Transaction } from './payment.model';
 import { Order } from '../order/order.model';
-import { Product } from '../product/product.model';
 import { User } from '../user/user.model';
 import { Cart } from '../cart/cart.model';
 import config from '../../config';
 import ApiError from '../../utils/ApiError';
+import { buildMeta, escapeRegex, getPagination } from '../../utils/helpers';
+import { restockOrderItems } from '../../utils/inventory';
 
 type DeliveryInfo = { customerName: string; contactNumber: string; deliveryAddress: string };
 
@@ -44,21 +45,19 @@ export async function initPayment(params: {
   return response.GatewayPageURL;
 }
 
-async function restockOrderItems(items: { productId: Types.ObjectId; quantity: number }[]) {
-  const bulk = items.map((item) => ({
-    updateOne: { filter: { _id: item.productId }, update: { $inc: { stock: item.quantity } } },
-  }));
-  if (bulk.length > 0) await Product.bulkWrite(bulk);
-}
-
-async function markFailed(transactionId: string, note: string, metadata?: unknown) {
+async function markTerminal(
+  transactionId: string,
+  result: 'failed' | 'cancelled',
+  note: string,
+  metadata?: unknown
+) {
   const tx = await Transaction.findOne({ transactionId });
   if (!tx) throw ApiError.notFound('Transaction not found', 'TRANSACTION_NOT_FOUND');
   if (tx.status !== 'pending') return tx;
 
   const claimed = await Transaction.findOneAndUpdate(
     { _id: tx._id, status: 'pending' },
-    { $set: { status: 'failed', rawGatewayMetadata: metadata } },
+    { $set: { status: result, rawGatewayMetadata: metadata } },
     { new: true }
   );
   if (!claimed) {
@@ -71,42 +70,10 @@ async function markFailed(transactionId: string, note: string, metadata?: unknow
   await Order.updateMany(
     { _id: { $in: tx.orderIds } },
     {
-      $set: { orderStatus: 'cancelled', paymentStatus: 'Failed' },
-      $push: {
-        statusHistory: {
-          status: 'cancelled',
-          changedBy: tx.customerId,
-          note,
-          changedAt: new Date(),
-        },
+      $set: {
+        orderStatus: 'cancelled',
+        paymentStatus: result === 'failed' ? 'Failed' : 'Cancelled',
       },
-    }
-  );
-
-  return claimed;
-}
-
-async function markCancelled(transactionId: string, note: string, metadata?: unknown) {
-  const tx = await Transaction.findOne({ transactionId });
-  if (!tx) throw ApiError.notFound('Transaction not found', 'TRANSACTION_NOT_FOUND');
-  if (tx.status !== 'pending') return tx;
-
-  const claimed = await Transaction.findOneAndUpdate(
-    { _id: tx._id, status: 'pending' },
-    { $set: { status: 'cancelled', rawGatewayMetadata: metadata } },
-    { new: true }
-  );
-  if (!claimed) {
-    const latest = await Transaction.findById(tx._id);
-    return latest ?? tx;
-  }
-
-  const orders = await Order.find({ _id: { $in: tx.orderIds } });
-  for (const order of orders) await restockOrderItems(order.items);
-  await Order.updateMany(
-    { _id: { $in: tx.orderIds } },
-    {
-      $set: { orderStatus: 'cancelled', paymentStatus: 'Cancelled' },
       $push: {
         statusHistory: {
           status: 'cancelled',
@@ -136,10 +103,15 @@ export async function syncPaymentResult(params: {
   }
 
   if (params.outcome === 'fail') {
-    return markFailed(params.tranId, 'Payment failed at gateway', params.metadata);
+    return markTerminal(params.tranId, 'failed', 'Payment failed at gateway', params.metadata);
   }
   if (params.outcome === 'cancel') {
-    return markCancelled(params.tranId, 'Payment cancelled by customer', params.metadata);
+    return markTerminal(
+      params.tranId,
+      'cancelled',
+      'Payment cancelled by customer',
+      params.metadata
+    );
   }
 
   // Success path: validate with SSLCommerz when val_id is available.
@@ -163,7 +135,7 @@ export async function syncPaymentResult(params: {
   }
 
   if (!isValid) {
-    return markFailed(params.tranId, 'Payment validation failed', params.metadata);
+    return markTerminal(params.tranId, 'failed', 'Payment validation failed', params.metadata);
   }
 
   const claimed = await Transaction.findOneAndUpdate(
@@ -218,14 +190,12 @@ export async function listTransactions(query: {
   page?: number;
   limit?: number;
 }) {
-  const page = Math.max(1, query.page ?? 1);
-  const limit = Math.min(50, Math.max(1, query.limit ?? 10));
-  const skip = (page - 1) * limit;
+  const { page, limit, skip } = getPagination(query.page, query.limit);
 
   const filter: Record<string, unknown> = {};
   if (query.status && query.status !== 'all') filter.status = query.status;
   if (query.search) {
-    const regex = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const regex = new RegExp(escapeRegex(query.search), 'i');
     filter.$or = [{ transactionId: regex }, { checkoutGroupId: regex }, { orderNumbers: regex }];
   }
 
@@ -239,13 +209,5 @@ export async function listTransactions(query: {
     Transaction.countDocuments(filter),
   ]);
 
-  return {
-    items,
-    meta: {
-      page,
-      limit,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
-    },
-  };
+  return { items, meta: buildMeta(page, limit, total) };
 }

@@ -17,22 +17,6 @@ export const globalLimiter = rateLimit({
   handler: limitHandler('Too many requests from this IP, please try again later'),
 });
 
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 40,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: limitHandler('Too many authentication attempts, please try again later'),
-});
-
-export const writeLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 120,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: limitHandler('Too many requests, please try again later'),
-});
-
 export const aiLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 15,

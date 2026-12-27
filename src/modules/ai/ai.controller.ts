@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { Request, Response } from 'express';
-import ApiError from '../../utils/ApiError';
 import catchAsync from '../../utils/catchAsync';
 import sendResponse from '../../utils/sendResponse';
 import * as aiService from './ai.service';
@@ -18,19 +17,24 @@ const aiSchema = z.object({
     .optional(),
 });
 
+type AiBody = {
+  message: string;
+  history?: { role: 'user' | 'assistant' | 'model'; content: string }[];
+};
+
 const writeEvent = (res: Response, event: string, data: unknown) => {
   res.write(`event: ${event}\n`);
   res.write(`data: ${JSON.stringify(data)}\n\n`);
 };
 
 export const generate = catchAsync(async (req: Request, res: Response) => {
-  const parsed = aiSchema.parse(req.body);
-  const data = await aiService.generateReply(parsed.message, parsed.history);
+  const { message, history } = req.body as AiBody;
+  const data = await aiService.generateReply(message, history);
   sendResponse(res, { message: 'AI reply generated', data });
 });
 
 export const stream = catchAsync(async (req: Request, res: Response) => {
-  const parsed = aiSchema.parse(req.body);
+  const { message, history } = req.body as AiBody;
 
   res.status(200);
   res.setHeader('Content-Type', 'text/event-stream');
@@ -45,7 +49,7 @@ export const stream = catchAsync(async (req: Request, res: Response) => {
   const timeout = setTimeout(() => controller.abort(), 25000);
 
   try {
-    await aiService.streamReply(parsed.message, parsed.history, {
+    await aiService.streamReply(message, history, {
       onStatus: (status) => writeEvent(res, 'status', { status }),
       onProducts: (items) => writeEvent(res, 'products', { items }),
       onDelta: (text) => writeEvent(res, 'delta', { text }),

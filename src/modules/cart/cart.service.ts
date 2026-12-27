@@ -3,6 +3,7 @@ import { Product } from '../product/product.model';
 import { Store } from '../store/store.model';
 import type { CartAddInput, CartUpdateInput } from './cart.validation';
 import ApiError from '../../utils/ApiError';
+import config from '../../config';
 import { round2 } from '../../utils/helpers';
 
 type CartItemView = {
@@ -99,7 +100,7 @@ export async function buildCartView(userId: string): Promise<CartView> {
 
   const groups = [...groupsMap.values()];
   const subtotal = round2(groups.reduce((sum, group) => sum + group.subtotal, 0));
-  const deliveryCharge = groups.length > 0 ? 60 : 0;
+  const deliveryCharge = groups.length > 0 ? config.deliveryCharge : 0;
 
   return {
     groups,

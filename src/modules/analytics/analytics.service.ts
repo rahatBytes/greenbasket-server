@@ -4,7 +4,7 @@ import { Store } from '../store/store.model';
 import { Transaction } from '../payment/payment.model';
 import { User } from '../user/user.model';
 import type { Types } from 'mongoose';
-import { ACTIVE_ORDER_STATUSES } from '../../config/constants';
+import { ACTIVE_ORDER_STATUSES, LOW_STOCK_MAX } from '../../config/constants';
 import ApiError from '../../utils/ApiError';
 
 const sixMonthsAgo = () => {
@@ -105,7 +105,7 @@ export async function getManagerAnalytics(authUserId: string) {
     Order.countDocuments({ storeId, orderStatus: 'delivered' }),
     Order.countDocuments({ storeId, orderStatus: 'cancelled' }),
     Product.countDocuments({ storeId, isActive: true }),
-    Product.countDocuments({ storeId, isActive: true, stock: { $gte: 1, $lte: 5 } }),
+    Product.countDocuments({ storeId, isActive: true, stock: { $gte: 1, $lte: LOW_STOCK_MAX } }),
   ]);
 
   const [monthlySales, topProducts] = await Promise.all([
