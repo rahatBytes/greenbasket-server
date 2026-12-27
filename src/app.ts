@@ -12,6 +12,8 @@ import notFound from './middlewares/notFound';
 import { ensureDb } from './middlewares/ensureDb';
 import healthRoute from './modules/health/health.route';
 import userRoute from './modules/user/user.route';
+import storeRoute from './modules/store/store.route';
+import productRoute from './modules/product/product.route';
 
 const app = express();
 
@@ -42,6 +44,8 @@ app.get('/', (_req, res) => {
 app.use('/api/v1/health', healthRoute);
 app.use('/api/v1', globalLimiter, ensureDb);
 app.use('/api/v1/users', userRoute);
+app.use('/api/v1/stores', storeRoute);
+app.use('/api/v1/products', productRoute);
 
 app.use(notFound);
 app.use(globalErrorHandler);
