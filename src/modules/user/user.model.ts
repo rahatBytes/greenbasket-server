@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model, type Types } from 'mongoose';
+import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
 import { ACCOUNT_STATUSES, MANAGER_APPROVAL_STATUSES, ROLES } from '../../config/constants';
 
 export type UserRole = (typeof ROLES)[number];
@@ -45,6 +45,6 @@ const userSchema = new Schema<IUser>(
 userSchema.index({ role: 1, managerApprovalStatus: 1 });
 
 export const User: Model<IUser> =
-  (models.User as Model<IUser> | undefined) ?? model<IUser>('User', userSchema);
+  (mongoose.models.User as Model<IUser> | undefined) ?? model<IUser>('User', userSchema);
 
 export default User;

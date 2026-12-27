@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model, type Types } from 'mongoose';
+import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
 import { REFUND_STATUSES, TRANSACTION_STATUSES } from '../../config/constants';
 
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number];
@@ -46,7 +46,7 @@ const transactionSchema = new Schema<ITransaction>(
 transactionSchema.index({ status: 1, createdAt: -1 });
 
 export const Transaction: Model<ITransaction> =
-  (models.Transaction as Model<ITransaction> | undefined) ??
+  (mongoose.models.Transaction as Model<ITransaction> | undefined) ??
   model<ITransaction>('Transaction', transactionSchema);
 
 export default Transaction;

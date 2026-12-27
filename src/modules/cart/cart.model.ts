@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model, type Types } from 'mongoose';
+import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
 
 export interface ICartItem {
   productId: Types.ObjectId;
@@ -31,6 +31,6 @@ const cartSchema = new Schema<ICart>(
 );
 
 export const Cart: Model<ICart> =
-  (models.Cart as Model<ICart> | undefined) ?? model<ICart>('Cart', cartSchema);
+  (mongoose.models.Cart as Model<ICart> | undefined) ?? model<ICart>('Cart', cartSchema);
 
 export default Cart;

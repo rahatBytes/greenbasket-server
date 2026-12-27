@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model } from 'mongoose';
+import mongoose, { Schema, model, type Model } from 'mongoose';
 import { STORE_APPROVAL_STATUSES } from '../../config/constants';
 
 export type StoreApprovalStatus = (typeof STORE_APPROVAL_STATUSES)[number];
@@ -37,6 +37,6 @@ const storeSchema = new Schema<IStore>(
 storeSchema.index({ approvalStatus: 1, isActive: 1 });
 
 export const Store: Model<IStore> =
-  (models.Store as Model<IStore> | undefined) ?? model<IStore>('Store', storeSchema);
+  (mongoose.models.Store as Model<IStore> | undefined) ?? model<IStore>('Store', storeSchema);
 
 export default Store;

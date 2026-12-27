@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model, type Types } from 'mongoose';
+import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
 import { CATEGORIES } from '../../config/constants';
 
 export type ProductCategory = (typeof CATEGORIES)[number];
@@ -59,6 +59,6 @@ productSchema.index({ storeId: 1, isActive: 1, category: 1 });
 productSchema.index({ name: 'text', description: 'text' });
 
 export const Product: Model<IProduct> =
-  (models.Product as Model<IProduct> | undefined) ?? model<IProduct>('Product', productSchema);
+  (mongoose.models.Product as Model<IProduct> | undefined) ?? model<IProduct>('Product', productSchema);
 
 export default Product;

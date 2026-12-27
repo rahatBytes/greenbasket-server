@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model, type Types } from 'mongoose';
+import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
 import { ORDER_PAYMENT_STATUSES, ORDER_STATUS } from '../../config/constants';
 
 export type OrderStatus = (typeof ORDER_STATUS)[number];
@@ -104,6 +104,6 @@ orderSchema.index({ storeId: 1, orderStatus: 1, createdAt: -1 });
 orderSchema.index({ checkoutGroupId: 1 });
 
 export const Order: Model<IOrder> =
-  (models.Order as Model<IOrder> | undefined) ?? model<IOrder>('Order', orderSchema);
+  (mongoose.models.Order as Model<IOrder> | undefined) ?? model<IOrder>('Order', orderSchema);
 
 export default Order;
