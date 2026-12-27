@@ -1,0 +1,63 @@
+import { z } from 'zod';
+import type { Request, Response } from 'express';
+import ApiError from '../../utils/ApiError';
+import catchAsync from '../../utils/catchAsync';
+import sendResponse from '../../utils/sendResponse';
+import * as aiService from './ai.service';
+
+const aiSchema = z.object({
+  message: z.string().trim().min(1, 'Message is required').max(500),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant', 'model']),
+        content: z.string().trim().min(1).max(1000),
+      })
+    )
+    .max(6)
+    .optional(),
+});
+
+const writeEvent = (res: Response, event: string, data: unknown) => {
+  res.write(`event: ${event}\n`);
+  res.write(`data: ${JSON.stringify(data)}\n\n`);
+};
+
+export const generate = catchAsync(async (req: Request, res: Response) => {
+  const parsed = aiSchema.parse(req.body);
+  const data = await aiService.generateReply(parsed.message, parsed.history);
+  sendResponse(res, { message: 'AI reply generated', data });
+});
+
+export const stream = catchAsync(async (req: Request, res: Response) => {
+  const parsed = aiSchema.parse(req.body);
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  req.on('close', onAbort);
+  const timeout = setTimeout(() => controller.abort(), 25000);
+
+  try {
+    await aiService.streamReply(parsed.message, parsed.history, {
+      onStatus: (status) => writeEvent(res, 'status', { status }),
+      onProducts: (items) => writeEvent(res, 'products', { items }),
+      onDelta: (text) => writeEvent(res, 'delta', { text }),
+      onDone: (conversationId) => writeEvent(res, 'done', { conversationId }),
+      onError: (code, message) => writeEvent(res, 'error', { code, message }),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+    req.off('close', onAbort);
+    if (!res.writableEnded) res.end();
+  }
+});
+
+export { aiSchema };
