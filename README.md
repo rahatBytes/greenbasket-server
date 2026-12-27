@@ -5,7 +5,7 @@ Express + TypeScript backend for GreenBasket, deployed on Vercel.
 ## Setup
 
 1. Install dependencies: `npm install`
-2. Copy `.env.example` to `.env` and fill in the values.
+2. Copy `.env.example` to `.env` and fill in the values. Password reset emails use Resend (`RESEND_API_KEY`, `MAIL_FROM`); without a key, the reset link is logged in dev.
 3. Run locally: `npm run dev`
 4. Typecheck: `npm run typecheck`
 5. Seed admin: `npm run seed:admin`

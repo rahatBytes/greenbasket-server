@@ -1,42 +1,39 @@
-import nodemailer, { type Transporter } from 'nodemailer';
+import { Resend } from 'resend';
 import config from './index';
 
-let transporter: Transporter | null = null;
+let resendClient: Resend | null = null;
 
-const getTransporter = (): Transporter | null => {
-  if (!config.smtpHost || !config.smtpUser || !config.smtpPass) return null;
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: config.smtpHost,
-      port: config.smtpPort,
-      secure: config.smtpPort === 465,
-      auth: { user: config.smtpUser, pass: config.smtpPass },
-    });
-  }
-  return transporter;
+const getResend = (): Resend | null => {
+  if (!config.resendApiKey) return null;
+  if (!resendClient) resendClient = new Resend(config.resendApiKey);
+  return resendClient;
 };
 
 export async function sendMail(options: { to: string; subject: string; html: string; text?: string }) {
-  const mailer = getTransporter();
-  if (!mailer) {
-    console.log(`[mailer:dev] SMTP not configured. Mail to ${options.to}: ${options.subject}`);
+  const resend = getResend();
+  if (!resend) {
+    console.log(`[mailer:dev] Resend not configured. Mail to ${options.to}: ${options.subject}`);
     if (options.text) console.log(`[mailer:dev] ${options.text}`);
-    return { delivered: false };
+    return { delivered: false as const };
   }
-  await mailer.sendMail({
+
+  const { data, error } = await resend.emails.send({
     from: config.mailFrom,
-    to: options.to,
+    to: [options.to],
     subject: options.subject,
     html: options.html,
-    text: options.text,
+    ...(options.text ? { text: options.text } : {}),
   });
-  return { delivered: true };
+
+  if (error) {
+    console.error(`[mailer] Resend send failed for ${options.to}: ${error.message}`);
+    return { delivered: false as const, error: error.message };
+  }
+
+  return { delivered: true as const, id: data?.id };
 }
 
 export async function sendPasswordResetEmail(to: string, resetLink: string) {
-  if (!getTransporter()) {
-    console.log(`[mailer:dev] Password reset link for ${to}: ${resetLink}`);
-  }
   return sendMail({
     to,
     subject: 'Reset your GreenBasket password',

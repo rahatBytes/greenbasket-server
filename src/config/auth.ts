@@ -23,7 +23,14 @@ const buildAuth = async () => {
       minPasswordLength: 6,
       sendResetPassword: async ({ user, token }) => {
         const resetLink = `${config.clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
-        await sendPasswordResetEmail(user.email, resetLink);
+        try {
+          await sendPasswordResetEmail(user.email, resetLink);
+        } catch (error) {
+          console.error(
+            '[mailer] Failed to send password reset email:',
+            error instanceof Error ? error.message : error
+          );
+        }
       },
     },
     ...(config.googleClientId && config.googleClientSecret

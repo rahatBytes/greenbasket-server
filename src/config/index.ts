@@ -30,11 +30,8 @@ const config = {
   geminiApiKey: env('GEMINI_API_KEY'),
   geminiModel: env('GEMINI_MODEL', 'gemini-2.5-flash'),
 
-  smtpHost: env('SMTP_HOST'),
-  smtpPort: Number(env('SMTP_PORT', '587')) || 587,
-  smtpUser: env('SMTP_USER'),
-  smtpPass: env('SMTP_PASS'),
-  mailFrom: env('MAIL_FROM', 'GreenBasket <no-reply@greenbasket.local>'),
+  resendApiKey: env('RESEND_API_KEY'),
+  mailFrom: env('MAIL_FROM', 'GreenBasket <onboarding@resend.dev>'),
 
   seedAdminName: env('SEED_ADMIN_NAME', 'GreenBasket Admin'),
   seedAdminEmail: env('SEED_ADMIN_EMAIL'),
