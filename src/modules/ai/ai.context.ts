@@ -11,6 +11,7 @@ import { Order } from '../order/order.model.js';
 import { Transaction } from '../payment/payment.model.js';
 import { Product } from '../product/product.model.js';
 import { Store } from '../store/store.model.js';
+import { getExpiredOfferProductIds } from '../offer/offer.helpers.js';
 import { User, type IUser } from '../user/user.model.js';
 import { escapeRegex } from '../../utils/helpers.js';
 
@@ -49,6 +50,7 @@ export type CatalogueItem = {
   image: string;
   storeName: string;
   description?: string;
+  offerEnded: boolean;
   url: string;
 };
 
@@ -66,11 +68,22 @@ export type CartActionStatus =
   | 'product_not_found'
   | 'missing_product'
   | 'not_logged_in'
-  | 'not_customer';
+  | 'not_customer'
+  | 'offer_ended';
 
 export type CartProductSummary = Pick<
   CatalogueItem,
-  'productId' | 'name' | 'price' | 'regularPrice' | 'discountedPrice' | 'unit' | 'stock' | 'image' | 'storeName' | 'url'
+  | 'productId'
+  | 'name'
+  | 'price'
+  | 'regularPrice'
+  | 'discountedPrice'
+  | 'unit'
+  | 'stock'
+  | 'image'
+  | 'storeName'
+  | 'offerEnded'
+  | 'url'
 >;
 
 export type CartActionResult = {
@@ -606,7 +619,8 @@ const toCatalogueItem = (
     image: string;
     storeId: { toString(): string };
   },
-  storeMap: Map<string, string>
+  storeMap: Map<string, string>,
+  expiredIds: Set<string>
 ): CatalogueItem => {
   const price = effectivePrice(product);
   const regularPrice = product.regularPrice;
@@ -626,6 +640,7 @@ const toCatalogueItem = (
     stock: product.stock,
     image: product.image,
     storeName: storeMap.get(product.storeId.toString()) ?? 'GreenBasket',
+    offerEnded: expiredIds.has(product._id.toString()),
     ...(product.description ? { description: product.description.slice(0, 180) } : {}),
     url: `/shop/${product._id.toString()}`,
   };
@@ -673,11 +688,17 @@ const findCatalogueProducts = async ({
     .select('name')
     .lean();
   const storeMap = new Map(stores.map((store) => [store._id.toString(), store.name]));
+  const expiredIds = await getExpiredOfferProductIds();
 
-  const items: CatalogueItem[] = products.map((product) => toCatalogueItem(product, storeMap));
+  const items: CatalogueItem[] = products.map((product) =>
+    toCatalogueItem(product, storeMap, expiredIds)
+  );
 
   if (budget !== null) {
-    const budgetBasket = buildBudgetBasket(items, budget);
+    const budgetBasket = buildBudgetBasket(
+      items.filter((item) => !item.offerEnded),
+      budget
+    );
     return budgetBasket ? { items: budgetBasket.items, budgetBasket } : EMPTY_CATALOGUE;
   }
 
@@ -718,12 +739,13 @@ const findCartProductCandidates = async (
     .select('name')
     .lean();
   const storeMap = new Map(stores.map((store) => [store._id.toString(), store.name]));
+  const expiredIds = await getExpiredOfferProductIds();
   const lowerKeywords = keywords.map((keyword) => keyword.toLowerCase());
 
   return products
     .map((product) => {
       const score = scoreProductName(product.name, lowerKeywords);
-      const item: CatalogueItem = toCatalogueItem(product, storeMap);
+      const item: CatalogueItem = toCatalogueItem(product, storeMap, expiredIds);
       return { item, score, isFeatured: Boolean(product.isFeatured) };
     })
     .filter((match) => match.score > 0)
@@ -745,6 +767,7 @@ const toCartProduct = (item: CatalogueItem): CartProductSummary => ({
   stock: item.stock,
   image: item.image,
   storeName: item.storeName,
+  offerEnded: item.offerEnded,
   url: item.url,
 });
 
@@ -807,6 +830,7 @@ const handleCartAction = async (
     .sort(
       (a, b) =>
         b.score - a.score ||
+        Number(a.item.offerEnded) - Number(b.item.offerEnded) ||
         Number(b.enough) - Number(a.enough) ||
         b.item.stock - a.item.stock ||
         Number(b.isFeatured) - Number(a.isFeatured)
@@ -814,6 +838,17 @@ const handleCartAction = async (
 
   const chosen = evaluated[0];
   const productSummary = toCartProduct(chosen.item);
+  if (chosen.item.offerEnded) {
+    return {
+      cartAction: {
+        requested: true,
+        status: 'offer_ended',
+        product: productSummary,
+        requestedQuantity: chosen.requestedQuantity,
+      },
+      catalogue: [chosen.item],
+    };
+  }
   const stockFailure = (status: 'out_of_stock' | 'insufficient_stock') => ({
     cartAction: {
       requested: true as const,

@@ -1,13 +1,14 @@
 import type { PipelineStage, SortOrder, Types } from 'mongoose';
 import { Product, type IProduct } from './product.model.js';
 import { Store } from '../store/store.model.js';
+import { getExpiredOfferProductIds } from '../offer/offer.helpers.js';
 import type { CreateProductInput, ProductQuery, UpdateProductInput } from './product.validation.js';
 import ApiError from '../../utils/ApiError.js';
 import { buildMeta, escapeRegex, getPagination, parseObjectId } from '../../utils/helpers.js';
 
 type ProductLike = Pick<IProduct, 'regularPrice' | 'discountedPrice'>;
 
-export function withPricing<T extends ProductLike>(product: T) {
+export function withPricing<T extends ProductLike>(product: T, offerEnded = false) {
   const hasDiscount =
     product.discountedPrice != null && product.discountedPrice < product.regularPrice;
   const discountPercent =
@@ -19,6 +20,7 @@ export function withPricing<T extends ProductLike>(product: T) {
     unitPrice: hasDiscount ? (product.discountedPrice as number) : product.regularPrice,
     discountPercent,
     isSpecialOffer: hasDiscount,
+    offerEnded,
   };
 }
 
@@ -88,13 +90,17 @@ export async function listProducts(query: ProductQuery) {
     total: Array<{ count: number }>;
   }>(pipeline);
 
-  const items = (result[0]?.items ?? []).map(withPricing);
+  const expiredIds = await getExpiredOfferProductIds();
+  const items = (result[0]?.items ?? []).map((item) =>
+    withPricing(item, expiredIds.has(item._id.toString()))
+  );
   const total = result[0]?.total?.[0]?.count ?? 0;
   return { items, meta: buildMeta(page, limit, total) };
 }
 
 export async function getFeaturedProducts() {
   const storeIds = await getActiveStoreIds();
+  const expiredIds = await getExpiredOfferProductIds();
   const baseFilter = { isActive: true, storeId: { $in: storeIds } };
   let items = await Product.find({ ...baseFilter, isFeatured: true })
     .sort({ createdAt: -1 })
@@ -106,21 +112,7 @@ export async function getFeaturedProducts() {
       .limit(8)
       .lean();
   }
-  return items.map(withPricing);
-}
-
-export async function getSpecialOffers() {
-  const storeIds = await getActiveStoreIds();
-  const items = await Product.find({
-    isActive: true,
-    storeId: { $in: storeIds },
-    discountedPrice: { $ne: null, $gt: 0 },
-    $expr: { $lt: ['$discountedPrice', '$regularPrice'] },
-  })
-    .sort({ createdAt: -1 })
-    .limit(8)
-    .lean();
-  return items.map(withPricing);
+  return items.map((item) => withPricing(item, expiredIds.has(item._id.toString())));
 }
 
 export async function getCategorySummary() {
@@ -146,7 +138,11 @@ export async function getProductById(id: string) {
   }).lean();
   if (!store) throw ApiError.notFound('Product not found', 'PRODUCT_NOT_FOUND');
 
-  return withPricing({ ...product, store: { _id: store._id, name: store.name } });
+  const expiredIds = await getExpiredOfferProductIds();
+  return withPricing(
+    { ...product, store: { _id: store._id, name: store.name } },
+    expiredIds.has(product._id.toString())
+  );
 }
 
 export async function createProduct(

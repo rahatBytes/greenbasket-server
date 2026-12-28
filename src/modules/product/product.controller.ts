@@ -30,11 +30,6 @@ export const getFeaturedProducts = catchAsync(async (_req, res) => {
   sendResponse(res, { message: 'Featured products loaded', data });
 });
 
-export const getSpecialOffers = catchAsync(async (_req, res) => {
-  const data = await productService.getSpecialOffers();
-  sendResponse(res, { message: 'Special offers loaded', data });
-});
-
 export const getCategorySummary = catchAsync(async (_req, res) => {
   const data = await productService.getCategorySummary();
   sendResponse(res, { message: 'Categories loaded', data });

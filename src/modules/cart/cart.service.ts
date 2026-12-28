@@ -5,6 +5,7 @@ import type { CartAddInput, CartUpdateInput } from './cart.validation.js';
 import ApiError from '../../utils/ApiError.js';
 import config from '../../config/index.js';
 import { round2 } from '../../utils/helpers.js';
+import { getExpiredOfferProductIds } from '../offer/offer.helpers.js';
 
 type CartItemView = {
   productId: string;
@@ -20,6 +21,7 @@ type CartItemView = {
   lineTotal: number;
   stock: number;
   available: boolean;
+  offerEnded: boolean;
 };
 
 type StoreGroup = {
@@ -51,6 +53,7 @@ export async function buildCartView(userId: string): Promise<CartView> {
   const productIds = cart.items.map((item) => item.productId);
   const products = await Product.find({ _id: { $in: productIds }, isActive: true }).lean();
   const productMap = new Map(products.map((product) => [product._id.toString(), product]));
+  const expiredIds = await getExpiredOfferProductIds();
 
   const storeIds = [...new Set(products.map((product) => product.storeId.toString()))];
   const stores = await Store.find({
@@ -85,6 +88,7 @@ export async function buildCartView(userId: string): Promise<CartView> {
       lineTotal: round2(unitPrice * item.quantity),
       stock: product.stock,
       available: product.stock >= item.quantity,
+      offerEnded: expiredIds.has(product._id.toString()),
     };
 
     const group = groupsMap.get(store._id.toString()) ?? {
@@ -126,6 +130,14 @@ export async function addToCart(userId: string, input: CartAddInput) {
     throw ApiError.badRequest(
       'This product is not available right now',
       'PRODUCT_UNAVAILABLE'
+    );
+  }
+
+  const expiredIds = await getExpiredOfferProductIds();
+  if (expiredIds.has(product._id.toString())) {
+    throw ApiError.conflict(
+      'This offer has ended. This product cannot be added to the cart.',
+      'OFFER_ENDED'
     );
   }
 
@@ -176,6 +188,13 @@ export async function updateCartItem(userId: string, productId: string, quantity
 
   const product = await Product.findOne({ _id: productId, isActive: true }).lean();
   if (!product) throw ApiError.notFound('Product not found', 'PRODUCT_NOT_FOUND');
+  const expiredIds = await getExpiredOfferProductIds();
+  if (expiredIds.has(product._id.toString())) {
+    throw ApiError.conflict(
+      'This offer has ended. This product cannot be changed in the cart.',
+      'OFFER_ENDED'
+    );
+  }
   if (quantity > product.stock) {
     throw ApiError.conflict('Not enough stock available', 'INSUFFICIENT_STOCK', {
       stock: product.stock,

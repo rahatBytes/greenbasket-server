@@ -22,6 +22,7 @@ import orderRoute from './modules/order/order.route.js';
 import paymentRoute from './modules/payment/payment.route.js';
 import analyticsRoute from './modules/analytics/analytics.route.js';
 import aiRoute from './modules/ai/ai.route.js';
+import offerRoute from './modules/offer/offer.route.js';
 
 const app = express();
 
@@ -60,6 +61,7 @@ app.use('/api/v1/orders', orderRoute);
 app.use('/api/v1/payments', paymentRoute);
 app.use('/api/v1/analytics', analyticsRoute);
 app.use('/api/v1/ai', aiRoute);
+app.use('/api/v1/offers', offerRoute);
 
 app.use(notFound);
 app.use(globalErrorHandler);

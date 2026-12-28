@@ -13,6 +13,7 @@ import config from '../../config/index.js';
 import ApiError from '../../utils/ApiError.js';
 import { buildMeta, getPagination, parseObjectId, round2 } from '../../utils/helpers.js';
 import { restockOrderItems } from '../../utils/inventory.js';
+import { getExpiredOfferProductIds } from '../offer/offer.helpers.js';
 
 function generateOrderNumber(): string {
   const now = new Date();
@@ -32,6 +33,8 @@ export async function checkout(
   if (!cart || !cart.items.length) {
     throw ApiError.badRequest('Your cart is empty', 'CART_EMPTY');
   }
+
+  const expiredIds = await getExpiredOfferProductIds();
 
   if (input.idempotencyKey) {
     const existing = await Transaction.findOne({
@@ -66,6 +69,12 @@ export async function checkout(
           throw ApiError.badRequest(
             'A product in your cart is no longer available',
             'PRODUCT_UNAVAILABLE'
+          );
+        }
+        if (expiredIds.has(product._id.toString())) {
+          throw ApiError.conflict(
+            'An item in your cart is from an offer that has ended. Remove it to continue.',
+            'OFFER_ENDED'
           );
         }
         const store = await Store.findOne({

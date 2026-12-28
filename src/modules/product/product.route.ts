@@ -21,7 +21,6 @@ router.get(
   productController.listProducts
 );
 router.get('/featured', productController.getFeaturedProducts);
-router.get('/special-offers', productController.getSpecialOffers);
 router.get('/categories', productController.getCategorySummary);
 router.get('/:id', productController.getProductById);
 
