@@ -29,7 +29,7 @@ const writeEvent = (res: Response, event: string, data: unknown) => {
 
 export const generate = catchAsync(async (req: Request, res: Response) => {
   const { message, history } = req.body as AiBody;
-  const data = await aiService.generateReply(message, history);
+  const data = await aiService.generateReply(message, history, req.user);
   sendResponse(res, { message: 'AI reply generated', data });
 });
 
@@ -49,7 +49,7 @@ export const stream = catchAsync(async (req: Request, res: Response) => {
   const timeout = setTimeout(() => controller.abort(), 25000);
 
   try {
-    await aiService.streamReply(message, history, {
+    await aiService.streamReply(message, history, req.user, {
       onStatus: (status) => writeEvent(res, 'status', { status }),
       onProducts: (items) => writeEvent(res, 'products', { items }),
       onDelta: (text) => writeEvent(res, 'delta', { text }),

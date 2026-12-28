@@ -1,24 +1,13 @@
 import { GoogleGenAI } from '@google/genai';
 import { randomUUID } from 'node:crypto';
-import { CATEGORIES } from '../../config/constants';
+import type { HydratedDocument } from 'mongoose';
 import config from '../../config';
-import { Product } from '../product/product.model';
-import { Store } from '../store/store.model';
+import type { IUser } from '../user/user.model';
+import { buildAssistantContext, type AssistantContext, type CatalogueItem } from './ai.context';
 import { SYSTEM_PROMPT } from './ai.prompt';
 import ApiError from '../../utils/ApiError';
-import { escapeRegex } from '../../utils/helpers';
 
 type HistoryTurn = { role: 'user' | 'model'; content: string };
-
-type CatalogueItem = {
-  productId: string;
-  name: string;
-  price: number;
-  unit: string;
-  stock: number;
-  storeName: string;
-  url: string;
-};
 
 type AiReply = {
   reply: string;
@@ -27,7 +16,7 @@ type AiReply = {
 };
 
 const MAX_HISTORY_TURNS = 6;
-const MAX_OUTPUT_TOKENS = 700;
+const MAX_OUTPUT_TOKENS = 800;
 
 const getAiClient = () => {
   if (!config.geminiApiKey) {
@@ -48,125 +37,67 @@ const sanitizeHistory = (history: unknown): HistoryTurn[] => {
     .filter((turn): turn is HistoryTurn => turn !== null);
 };
 
-const extractBudget = (message: string): number | null => {
-  const match = message.match(
-    /(?:(?:under|within|below|less than|max|maximum)\s*(\d{2,6}))|(?:(\d{2,6})\s*(?:taka|tk|bdt|৳))/i
-  );
-  const raw = match?.[1] ?? match?.[2];
-  if (!raw) return null;
-  const value = Number(raw);
-  return Number.isFinite(value) && value > 0 ? value : null;
+const BANGLISH_MARKERS = new Set([
+  'amar', 'ami', 'amake', 'amader', 'apni', 'apnar', 'apnader', 'tumi', 'tomar', 'tomader',
+  'koto', 'koyta', 'koyti', 'koita', 'kotogulo', 'kotota', 'koy', 'kivabe', 'kibhabe',
+  'kivhabe', 'korbo', 'korbu', 'korben', 'korun', 'koro', 'kore', 'korar', 'korte', 'korsi',
+  'korchi', 'korlam', 'korechi', 'koreche', 'chai', 'dao', 'diben', 'den', 'din', 'ache',
+  'achhe', 'achen', 'achi', 'hobe', 'hbe', 'hoyeche', 'hoyse', 'hoy', 'lagbe', 'dorkar',
+  'darkar', 'jonno', 'theke', 'kemon', 'kmon', 'valo', 'bhalo', 'kothay', 'keno', 'takar',
+  'takay', 'upodate', 'ekta', 'ektu', 'kichu', 'kichhu', 'sob', 'shob', 'jodi', 'tahole',
+  'tobe', 'konta', 'kon', 'kono', 'na', 'ni', 'ta', 'er', 'e', 'o',
+]);
+
+export const detectReplyLanguage = (message: string): 'Bangla' | 'English' | 'Banglish' => {
+  if (/[\u0980-\u09FF]/.test(message)) return 'Bangla';
+  const tokens = message.toLowerCase().match(/[a-z]+/g) ?? [];
+  const hits = tokens.filter((token) => BANGLISH_MARKERS.has(token)).length;
+  return hits > 0 ? 'Banglish' : 'English';
 };
 
-const extractCategories = (message: string): string[] => {
-  const lower = message.toLowerCase();
-  return CATEGORIES.filter((category) =>
-    category
-      .toLowerCase()
-      .split(/[\s&]+/)
-      .some((token) => token.length > 2 && lower.includes(token))
-  );
+const languageInstruction = (language: 'Bangla' | 'English' | 'Banglish') => {
+  if (language === 'Bangla') return 'Bangla (Bengali script)';
+  if (language === 'Banglish') return 'Banglish (romanized Bangla, Latin script only, no Bengali characters except ৳)';
+  return 'English';
 };
 
-const findCatalogueProducts = async (message: string): Promise<CatalogueItem[]> => {
-  const storeIds = await Store.find({ approvalStatus: 'approved', isActive: true }).distinct('_id');
-  const categories = extractCategories(message);
-  const budget = extractBudget(message);
-
-  const filter: Record<string, unknown> = {
-    isActive: true,
-    stock: { $gt: 0 },
-    storeId: { $in: storeIds },
-  };
-  if (categories.length > 0) filter.category = { $in: categories };
-
-  const keywords = message
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word) => word.replace(/[^a-z0-9]/g, ''))
-    .filter((word) => word.length >= 3)
-    .slice(0, 6);
-
-  if (keywords.length > 0) {
-    const keywordRegex = new RegExp(keywords.map(escapeRegex).join('|'), 'i');
-    filter.$or = [{ name: keywordRegex }, { description: keywordRegex }];
-  }
-
-  let products = await Product.find(filter)
-    .sort({ isFeatured: -1, stock: -1, createdAt: -1 })
-    .limit(20)
-    .lean();
-
-  if (products.length === 0 && categories.length === 0) {
-    products = await Product.find({
-      isActive: true,
-      stock: { $gt: 0 },
-      storeId: { $in: storeIds },
-    })
-      .sort({ isFeatured: -1, stock: -1, createdAt: -1 })
-      .limit(20)
-      .lean();
-  }
-
-  const stores = await Store.find({ _id: { $in: products.map((product) => product.storeId) } }).lean();
-  const storeMap = new Map(stores.map((store) => [store._id.toString(), store.name]));
-
-  let items: CatalogueItem[] = products.map((product) => {
-    const hasDiscount =
-      product.discountedPrice != null && product.discountedPrice < product.regularPrice;
-    const price = hasDiscount ? (product.discountedPrice as number) : product.regularPrice;
-    return {
-      productId: product._id.toString(),
-      name: product.name,
-      price,
-      unit: product.unit,
-      stock: product.stock,
-      storeName: storeMap.get(product.storeId.toString()) ?? 'GreenBasket',
-      url: `/shop/${product._id.toString()}`,
-    };
-  });
-
-  if (budget !== null) {
-    items = items.filter((item) => item.price <= budget);
-  }
-
-  return items.slice(0, 20);
-};
-
-const buildContents = (message: string, history: HistoryTurn[], catalogue: CatalogueItem[]) => {
+const buildContents = (message: string, history: HistoryTurn[], context: AssistantContext) => {
   const contents = history.map((turn) => ({
     role: turn.role,
     parts: [{ text: turn.content }],
   }));
 
-  const contextBlock =
-    catalogue.length > 0
-      ? `Catalogue (only these products may be recommended):\n${JSON.stringify(catalogue)}\n\n`
-      : 'Catalogue: no matching products found.\n\n';
-
+  const language = detectReplyLanguage(message);
   contents.push({
     role: 'user',
-    parts: [{ text: `${contextBlock}User message: ${message}` }],
+    parts: [
+      {
+        text: `DATA (authoritative, scoped to this viewer):\n${JSON.stringify(context)}\n\nReply language: ${languageInstruction(language)}. Write the entire reply ONLY in this language.\n\nUser message: ${message}`,
+      },
+    ],
   });
 
   return contents;
 };
 
-const suggestProducts = (reply: string, catalogue: CatalogueItem[]): CatalogueItem[] => {
-  const mentioned = catalogue.filter((item) =>
-    reply.toLowerCase().includes(item.name.toLowerCase())
+const suggestProducts = (reply: string, context: AssistantContext): CatalogueItem[] => {
+  const lowerReply = reply.toLowerCase();
+  const mentioned = context.catalogue.filter((item) =>
+    lowerReply.includes(item.name.toLowerCase())
   );
   if (mentioned.length > 0) return mentioned.slice(0, 6);
-  return catalogue.slice(0, Math.min(4, catalogue.length));
+  if (context.budgetBasket) return context.budgetBasket.items;
+  return context.catalogue.slice(0, Math.min(4, context.catalogue.length));
 };
 
 export async function generateReply(
   message: string,
-  rawHistory: unknown
+  rawHistory: unknown,
+  user?: HydratedDocument<IUser>
 ): Promise<AiReply> {
   const history = sanitizeHistory(rawHistory);
-  const catalogue = await findCatalogueProducts(message);
-  const contents = buildContents(message, history, catalogue);
+  const context = await buildAssistantContext(user, message);
+  const contents = buildContents(message, history, context);
   const ai = getAiClient();
 
   const response = await ai.models.generateContent({
@@ -174,7 +105,7 @@ export async function generateReply(
     contents,
     config: {
       systemInstruction: SYSTEM_PROMPT,
-      temperature: 0.4,
+      temperature: 0.3,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
     },
   });
@@ -182,7 +113,7 @@ export async function generateReply(
   const reply = response.text ?? '';
   return {
     reply,
-    products: suggestProducts(reply, catalogue),
+    products: suggestProducts(reply, context),
     conversationId: randomUUID(),
   };
 }
@@ -199,24 +130,27 @@ export type StreamHandlers = {
 export async function streamReply(
   message: string,
   rawHistory: unknown,
+  user: HydratedDocument<IUser> | undefined,
   handlers: StreamHandlers
 ) {
-  handlers.onStatus('thinking');
-  const history = sanitizeHistory(rawHistory);
-  const catalogue = await findCatalogueProducts(message);
-  handlers.onStatus('searching_catalog');
-  handlers.onProducts(catalogue);
-
-  const contents = buildContents(message, history, catalogue);
-
   try {
+    handlers.onStatus('thinking');
+    const history = sanitizeHistory(rawHistory);
+    const context = await buildAssistantContext(user, message);
+    if (handlers.signal.aborted) return;
+
+    handlers.onStatus('searching_catalog');
+    const shownProducts = context.budgetBasket?.items ?? context.catalogue.slice(0, 6);
+    handlers.onProducts(shownProducts);
+
+    const contents = buildContents(message, history, context);
     const ai = getAiClient();
     const stream = await ai.models.generateContentStream({
       model: config.geminiModel,
       contents,
       config: {
         systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.4,
+        temperature: 0.3,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         abortSignal: handlers.signal,
       },
@@ -228,12 +162,14 @@ export async function streamReply(
       if (text) handlers.onDelta(text);
     }
 
+    if (handlers.signal.aborted) return;
     handlers.onDone(randomUUID());
   } catch (error) {
     if (handlers.signal.aborted) return;
-    handlers.onError(
-      'AI_ERROR',
-      error instanceof Error ? error.message : 'AI request failed'
-    );
+    const messageText =
+      error instanceof ApiError
+        ? error.message
+        : 'The assistant is temporarily unavailable. Please try again.';
+    handlers.onError('AI_ERROR', messageText);
   }
 }

@@ -24,6 +24,28 @@ export const requireSession = catchAsync(async (req, _res, next) => {
   next();
 });
 
+export const optionalAuth = catchAsync(async (req, _res, next) => {
+  try {
+    const auth = await getAuth();
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    if (session?.user) {
+      const user = await User.findOne({ authUserId: session.user.id });
+      if (user && user.accountStatus === 'active') {
+        req.user = user;
+        req.authUser = {
+          id: session.user.id,
+          email: session.user.email,
+          name: session.user.name,
+          image: session.user.image,
+        };
+      }
+    }
+  } catch {
+    // Public endpoints keep working as guest when the session lookup fails.
+  }
+  next();
+});
+
 export const requireAuth = catchAsync(async (req, _res, next) => {
   const auth = await getAuth();
   const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
