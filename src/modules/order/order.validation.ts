@@ -11,7 +11,7 @@ export const checkoutSchema = z.object({
     deliveryAddress: z
       .string()
       .trim()
-      .min(5, 'Delivery address is required')
+      .min(5, 'Delivery address must be at least 5 characters')
       .max(300),
   }),
   idempotencyKey: z.string().trim().max(100).optional(),

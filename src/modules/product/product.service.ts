@@ -95,14 +95,17 @@ export async function listProducts(query: ProductQuery) {
 
 export async function getFeaturedProducts() {
   const storeIds = await getActiveStoreIds();
-  const items = await Product.find({
-    isActive: true,
-    isFeatured: true,
-    storeId: { $in: storeIds },
-  })
+  const baseFilter = { isActive: true, storeId: { $in: storeIds } };
+  let items = await Product.find({ ...baseFilter, isFeatured: true })
     .sort({ createdAt: -1 })
     .limit(8)
     .lean();
+  if (items.length === 0) {
+    items = await Product.find(baseFilter)
+      .sort({ createdAt: -1 })
+      .limit(8)
+      .lean();
+  }
   return items.map(withPricing);
 }
 
