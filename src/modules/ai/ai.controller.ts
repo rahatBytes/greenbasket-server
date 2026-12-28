@@ -52,8 +52,8 @@ export const stream = catchAsync(async (req: Request, res: Response) => {
     await aiService.streamReply(message, history, req.user, {
       onStatus: (status) => writeEvent(res, 'status', { status }),
       onProducts: (items) => writeEvent(res, 'products', { items }),
-      onAction: (action) => {
-        if (action) writeEvent(res, 'action', { action });
+      onActions: (actions) => {
+        if (actions.length > 0) writeEvent(res, 'actions', { actions });
       },
       onCartUpdated: () => writeEvent(res, 'cart_updated', { updated: true }),
       onDelta: (text) => writeEvent(res, 'delta', { text }),

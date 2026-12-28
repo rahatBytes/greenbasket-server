@@ -10,8 +10,23 @@ import ApiError from '../../utils/ApiError.js';
 
 type HistoryTurn = { role: 'user' | 'model'; content: string };
 
+export type AiActionType =
+  | 'login'
+  | 'shop'
+  | 'cart'
+  | 'checkout'
+  | 'orders'
+  | 'dashboard'
+  | 'store'
+  | 'add-product'
+  | 'manager-orders'
+  | 'managers'
+  | 'stores'
+  | 'transactions'
+  | 'profile';
+
 export type AiAction = {
-  type: 'login';
+  type: AiActionType;
   label: string;
   href: string;
 };
@@ -20,14 +35,14 @@ type AiReply = {
   reply: string;
   products: CatalogueItem[];
   conversationId: string;
-  action?: AiAction;
+  actions?: AiAction[];
   cartUpdated?: boolean;
 };
 
 export type ReplyLanguage = 'Bangla' | 'English' | 'Banglish';
 
 const MAX_HISTORY_TURNS = 6;
-const MAX_OUTPUT_TOKENS = 800;
+const MAX_OUTPUT_TOKENS = 900;
 
 const getAiClient = () => {
   if (!config.geminiApiKey) {
@@ -56,37 +71,117 @@ const BANGLISH_MARKERS = new Set([
   'achhe', 'achen', 'achi', 'hobe', 'hbe', 'hoyeche', 'hoyse', 'hoy', 'lagbe', 'dorkar',
   'darkar', 'jonno', 'theke', 'kemon', 'kmon', 'valo', 'bhalo', 'kothay', 'keno', 'takar',
   'takay', 'upodate', 'ekta', 'ektu', 'kichu', 'kichhu', 'sob', 'shob', 'jodi', 'tahole',
-  'tobe', 'konta', 'kon', 'kono', 'na', 'ni', 'ta', 'er', 'e', 'o',
+  'tobe', 'konta', 'kon', 'kono', 'na', 'ni', 'ta', 'er', 'e', 'o', 'daw', 'dio', 'diben',
+  'dekhao', 'dekhan', 'bolo', 'bolun', 'janate', 'jante', 'chaile', 'hole', 'muhurte',
 ]);
 
+// Reply language follows the message: Bangla and Banglish both get a Bangla reply;
+// English gets an English reply.
 export const detectReplyLanguage = (message: string): ReplyLanguage => {
   if (/[\u0980-\u09FF]/.test(message)) return 'Bangla';
   const tokens = message.toLowerCase().match(/[a-z]+/g) ?? [];
   const hits = tokens.filter((token) => BANGLISH_MARKERS.has(token)).length;
-  return hits > 0 ? 'Banglish' : 'English';
+  return hits > 0 ? 'Bangla' : 'English';
 };
 
 const languageInstruction = (language: ReplyLanguage) => {
-  if (language === 'Bangla') return 'Bangla (Bengali script)';
-  if (language === 'Banglish') return 'Banglish (romanized Bangla, Latin script only, no Bengali characters except ৳)';
+  if (language === 'Bangla' || language === 'Banglish') {
+    return 'Bangla (Bengali script only; if the user wrote Banglish, translate the reply fully into Bengali script)';
+  }
   return 'English';
 };
 
-const LOGIN_ACTION_LABELS: Record<ReplyLanguage, string> = {
-  Bangla: 'সাইন ইন করুন',
-  Banglish: 'Sign in korun',
-  English: 'Sign in',
+const ACTION_LABELS: Record<'Bangla' | 'English', Record<AiActionType, string>> = {
+  Bangla: {
+    login: 'সাইন ইন করুন',
+    shop: 'শপ দেখুন',
+    cart: 'কার্ট দেখুন',
+    checkout: 'চেকআউটে যান',
+    orders: 'আমার অর্ডার',
+    dashboard: 'ড্যাশবোর্ড',
+    store: 'আমার স্টোর',
+    'add-product': 'প্রোডাক্ট যোগ করুন',
+    'manager-orders': 'স্টোরের অর্ডার',
+    managers: 'ম্যানেজারগণ',
+    stores: 'স্টোরসমূহ',
+    transactions: 'ট্রানজ্যাকশন',
+    profile: 'প্রোফাইল',
+  },
+  English: {
+    login: 'Sign in',
+    shop: 'Browse shop',
+    cart: 'View cart',
+    checkout: 'Go to checkout',
+    orders: 'My orders',
+    dashboard: 'Dashboard',
+    store: 'My store',
+    'add-product': 'Add product',
+    'manager-orders': 'Store orders',
+    managers: 'Managers',
+    stores: 'Stores',
+    transactions: 'Transactions',
+    profile: 'Profile',
+  },
 };
 
-const buildAction = (context: AssistantContext, language: ReplyLanguage): AiAction | null => {
+const buildActions = (context: AssistantContext, language: ReplyLanguage): AiAction[] => {
+  const labels = language === 'English' ? ACTION_LABELS.English : ACTION_LABELS.Bangla;
+  const role = context.viewer.role;
   const needsLogin =
     context.cartAction?.status === 'not_logged_in' || Boolean(context.loginRequired);
-  if (!needsLogin) return null;
-  return {
-    type: 'login',
-    label: LOGIN_ACTION_LABELS[language],
-    href: '/login?callbackUrl=%2Fdashboard%2Fcustomer',
-  };
+
+  if (role === 'guest') {
+    const actions: AiAction[] = [];
+    if (needsLogin) {
+      actions.push({
+        type: 'login',
+        label: labels.login,
+        href: '/login?callbackUrl=%2Fdashboard%2Fcustomer',
+      });
+    }
+    actions.push({ type: 'shop', label: labels.shop, href: '/shop' });
+    return actions;
+  }
+
+  if (role === 'customer') {
+    const cartTouched =
+      context.cartAction?.status === 'added' || context.cartAction?.status === 'added_basket';
+    const actions: AiAction[] = [];
+    if (cartTouched) {
+      actions.push({ type: 'cart', label: labels.cart, href: '/dashboard/customer/cart' });
+      actions.push({
+        type: 'checkout',
+        label: labels.checkout,
+        href: '/dashboard/customer/checkout',
+      });
+    } else if (context.catalogue.length > 0 || context.budgetBasket) {
+      actions.push({ type: 'cart', label: labels.cart, href: '/dashboard/customer/cart' });
+    }
+    actions.push({ type: 'orders', label: labels.orders, href: '/dashboard/customer/orders' });
+    actions.push({ type: 'dashboard', label: labels.dashboard, href: '/dashboard/customer' });
+    return actions.slice(0, 4);
+  }
+
+  if (role === 'manager') {
+    const labels2 = labels;
+    return [
+      { type: 'dashboard', label: labels2.dashboard, href: '/dashboard/manager' },
+      { type: 'manager-orders', label: labels2['manager-orders'], href: '/dashboard/manager/orders' },
+      { type: 'store', label: labels2.store, href: '/dashboard/manager/my-store' },
+      { type: 'add-product', label: labels2['add-product'], href: '/dashboard/manager/add-product' },
+    ];
+  }
+
+  if (role === 'admin') {
+    return [
+      { type: 'dashboard', label: labels.dashboard, href: '/dashboard/admin' },
+      { type: 'managers', label: labels.managers, href: '/dashboard/admin/managers' },
+      { type: 'stores', label: labels.stores, href: '/dashboard/admin/stores' },
+      { type: 'transactions', label: labels.transactions, href: '/dashboard/admin/transactions' },
+    ];
+  }
+
+  return [];
 };
 
 const buildContents = (message: string, history: HistoryTurn[], context: AssistantContext) => {
@@ -101,7 +196,7 @@ const buildContents = (message: string, history: HistoryTurn[], context: Assista
     role: 'user',
     parts: [
       {
-        text: `DATA (authoritative, scoped to this viewer):\n${JSON.stringify(context)}\n\nReply language: ${languageInstruction(language)}. Write the entire reply ONLY in this language.\nGreeting address: use DATA.viewer.address.${addressKey} exactly for the greeting and any form of address.\n\nUser message: ${message}`,
+        text: `DATA (authoritative, scoped to this viewer):\n${JSON.stringify(context)}\n\nReply language: ${languageInstruction(language)}. Write the entire reply ONLY in this language. If the user wrote Banglish, still reply in Bangla script.\nGreeting address: use DATA.viewer.address.${addressKey} exactly for the greeting and any form of address.\nThe UI shows product cards and action buttons below your reply, so never write URLs, markdown links or button names like "click the button".\n\nUser message: ${message}`,
       },
     ],
   });
@@ -115,8 +210,8 @@ const suggestProducts = (reply: string, context: AssistantContext): CatalogueIte
     lowerReply.includes(item.name.toLowerCase())
   );
   if (mentioned.length > 0) return mentioned.slice(0, 6);
-  if (context.budgetBasket) return context.budgetBasket.items;
-  return context.catalogue.slice(0, Math.min(4, context.catalogue.length));
+  if (context.budgetBasket) return context.budgetBasket.items.slice(0, 6);
+  return context.catalogue.slice(0, Math.min(6, context.catalogue.length));
 };
 
 export async function generateReply(
@@ -127,8 +222,9 @@ export async function generateReply(
   const history = sanitizeHistory(rawHistory);
   const context = await buildAssistantContext(user, message);
   const language = detectReplyLanguage(message);
-  const action = buildAction(context, language);
-  const cartUpdated = context.cartAction?.status === 'added';
+  const actions = buildActions(context, language);
+  const cartUpdated =
+    context.cartAction?.status === 'added' || context.cartAction?.status === 'added_basket';
   const contents = buildContents(message, history, context);
   const ai = getAiClient();
 
@@ -137,7 +233,7 @@ export async function generateReply(
     contents,
     config: {
       systemInstruction: SYSTEM_PROMPT,
-      temperature: 0.3,
+      temperature: 0.4,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
     },
   });
@@ -147,7 +243,7 @@ export async function generateReply(
     reply,
     products: suggestProducts(reply, context),
     conversationId: randomUUID(),
-    ...(action ? { action } : {}),
+    ...(actions.length > 0 ? { actions } : {}),
     ...(cartUpdated ? { cartUpdated: true } : {}),
   };
 }
@@ -155,7 +251,7 @@ export async function generateReply(
 export type StreamHandlers = {
   onStatus: (status: 'thinking' | 'searching_catalog') => void;
   onProducts: (items: CatalogueItem[]) => void;
-  onAction: (action: AiAction | null) => void;
+  onActions: (actions: AiAction[]) => void;
   onCartUpdated: () => void;
   onDelta: (text: string) => void;
   onDone: (conversationId: string) => void;
@@ -177,13 +273,17 @@ export async function streamReply(
 
     handlers.onStatus('searching_catalog');
     const language = detectReplyLanguage(message);
-    const action = buildAction(context, language);
+    const actions = buildActions(context, language);
     const shownProducts =
-      context.budgetBasket?.items ??
-      (context.cartAction ? context.catalogue.slice(0, 1) : context.catalogue.slice(0, 6));
+      context.budgetBasket?.items ?? context.catalogue.slice(0, 6);
     handlers.onProducts(shownProducts);
-    handlers.onAction(action);
-    if (context.cartAction?.status === 'added') handlers.onCartUpdated();
+    handlers.onActions(actions);
+    if (
+      context.cartAction?.status === 'added' ||
+      context.cartAction?.status === 'added_basket'
+    ) {
+      handlers.onCartUpdated();
+    }
 
     const contents = buildContents(message, history, context);
     const ai = getAiClient();
@@ -192,7 +292,7 @@ export async function streamReply(
       contents,
       config: {
         systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.3,
+        temperature: 0.4,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         abortSignal: handlers.signal,
       },

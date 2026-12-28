@@ -41,10 +41,14 @@ export type CatalogueItem = {
   name: string;
   category: string;
   price: number;
+  regularPrice: number;
+  discountedPrice: number | null;
+  discountPercent: number;
   unit: string;
   stock: number;
   image: string;
   storeName: string;
+  description?: string;
   url: string;
 };
 
@@ -56,6 +60,7 @@ export type BudgetBasket = {
 
 export type CartActionStatus =
   | 'added'
+  | 'added_basket'
   | 'insufficient_stock'
   | 'out_of_stock'
   | 'product_not_found'
@@ -63,13 +68,18 @@ export type CartActionStatus =
   | 'not_logged_in'
   | 'not_customer';
 
+export type CartProductSummary = Pick<
+  CatalogueItem,
+  'productId' | 'name' | 'price' | 'regularPrice' | 'discountedPrice' | 'unit' | 'stock' | 'image' | 'storeName' | 'url'
+>;
+
 export type CartActionResult = {
   requested: true;
   status: CartActionStatus;
-  product?: Pick<
-    CatalogueItem,
-    'productId' | 'name' | 'price' | 'unit' | 'stock' | 'image' | 'storeName'
-  >;
+  product?: CartProductSummary;
+  items?: { product: CartProductSummary; quantity: number }[];
+  basketTotal?: number;
+  budget?: number;
   requestedQuantity?: number;
   addedQuantity?: number;
   availableStock?: number;
@@ -568,6 +578,66 @@ const pickCurated = (items: CatalogueItem[], limit: number): CatalogueItem[] => 
   return picked;
 };
 
+const scoreProductName = (name: string, keywords: string[]): number => {
+  const lower = name.toLowerCase();
+  let score = 0;
+  for (const keyword of keywords) {
+    const k = keyword.toLowerCase();
+    if (!k) continue;
+    if (lower === k) score += 100;
+    else if (lower.startsWith(k)) score += 40;
+    else if (new RegExp(`\\b${escapeRegex(k)}\\b`).test(lower)) score += 25;
+    else if (lower.includes(k)) score += 10;
+  }
+  return score;
+};
+
+const sortByRelevanceAndPrice = (items: CatalogueItem[], keywords: string[]): CatalogueItem[] => {
+  if (keywords.length === 0) return [...items].sort((a, b) => a.price - b.price);
+  return items
+    .map((item) => ({ item, score: scoreProductName(item.name, keywords) }))
+    .sort((a, b) => b.score - a.score || a.item.price - b.item.price || b.item.stock - a.item.stock)
+    .map((entry) => entry.item);
+};
+
+const toCatalogueItem = (
+  product: {
+    _id: { toString(): string };
+    name: string;
+    description?: string;
+    category: string;
+    regularPrice: number;
+    discountedPrice?: number | null;
+    unit: string;
+    stock: number;
+    image: string;
+    storeId: { toString(): string };
+  },
+  storeMap: Map<string, string>
+): CatalogueItem => {
+  const price = effectivePrice(product);
+  const regularPrice = product.regularPrice;
+  const discountPercent =
+    regularPrice > 0 && price < regularPrice
+      ? Math.round(((regularPrice - price) / regularPrice) * 100)
+      : 0;
+  return {
+    productId: product._id.toString(),
+    name: product.name,
+    category: product.category,
+    price,
+    regularPrice,
+    discountedPrice: price < regularPrice ? price : null,
+    discountPercent,
+    unit: product.unit,
+    stock: product.stock,
+    image: product.image,
+    storeName: storeMap.get(product.storeId.toString()) ?? 'GreenBasket',
+    ...(product.description ? { description: product.description.slice(0, 180) } : {}),
+    url: `/shop/${product._id.toString()}`,
+  };
+};
+
 const findCatalogueProducts = async ({
   budget,
   categories,
@@ -611,17 +681,7 @@ const findCatalogueProducts = async ({
     .lean();
   const storeMap = new Map(stores.map((store) => [store._id.toString(), store.name]));
 
-  const items: CatalogueItem[] = products.map((product) => ({
-    productId: product._id.toString(),
-    name: product.name,
-    category: product.category,
-    price: effectivePrice(product),
-    unit: product.unit,
-    stock: product.stock,
-    image: product.image,
-    storeName: storeMap.get(product.storeId.toString()) ?? 'GreenBasket',
-    url: `/shop/${product._id.toString()}`,
-  }));
+  const items: CatalogueItem[] = products.map((product) => toCatalogueItem(product, storeMap));
 
   if (budget !== null) {
     const budgetBasket = buildBudgetBasket(items, budget);
@@ -635,7 +695,7 @@ const findCatalogueProducts = async ({
     return { items: pickCurated(items, 6), budgetBasket: null };
   }
 
-  return { items: items.slice(0, 20), budgetBasket: null };
+  return { items: sortByRelevanceAndPrice(items, keywords).slice(0, 12), budgetBasket: null };
 };
 
 type CartProductMatch = {
@@ -671,25 +731,8 @@ const findCartProductCandidates = async (
 
   return products
     .map((product) => {
-      const name = product.name.toLowerCase();
-      let score = 0;
-      for (const keyword of lowerKeywords) {
-        if (name === keyword) score += 100;
-        else if (name.startsWith(keyword)) score += 40;
-        else if (new RegExp(`\\b${escapeRegex(keyword)}\\b`).test(name)) score += 25;
-        else if (name.includes(keyword)) score += 10;
-      }
-      const item: CatalogueItem = {
-        productId: product._id.toString(),
-        name: product.name,
-        category: product.category,
-        price: effectivePrice(product),
-        unit: product.unit,
-        stock: product.stock,
-        image: product.image,
-        storeName: storeMap.get(product.storeId.toString()) ?? 'GreenBasket',
-        url: `/shop/${product._id.toString()}`,
-      };
+      const score = scoreProductName(product.name, lowerKeywords);
+      const item: CatalogueItem = toCatalogueItem(product, storeMap);
       return { item, score, isFeatured: Boolean(product.isFeatured) };
     })
     .filter((match) => match.score > 0)
@@ -701,14 +744,17 @@ const findCartProductCandidates = async (
     );
 };
 
-const toCartProduct = (item: CatalogueItem): NonNullable<CartActionResult['product']> => ({
+const toCartProduct = (item: CatalogueItem): CartProductSummary => ({
   productId: item.productId,
   name: item.name,
   price: item.price,
+  regularPrice: item.regularPrice,
+  discountedPrice: item.discountedPrice,
   unit: item.unit,
   stock: item.stock,
   image: item.image,
   storeName: item.storeName,
+  url: item.url,
 });
 
 const handleCartAction = async (
@@ -749,7 +795,7 @@ const handleCartAction = async (
             }
           : {}),
       },
-      catalogue: topProduct ? [topProduct] : [],
+      catalogue: [],
     };
   }
 
@@ -875,6 +921,99 @@ const handleCartAction = async (
       catalogue: [],
     };
   }
+};
+
+// Budget request with add-to-cart intent (for example "5000 takar bazar cart e add kore daw"):
+// build the budget basket from the live catalogue and add every item to the customer's cart.
+const handleBasketCartAction = async (
+  user: HydratedDocument<IUser> | undefined,
+  budget: number
+): Promise<{ cartAction: CartActionResult; catalogue: CatalogueItem[] }> => {
+  const basketResult = await findCatalogueProducts({
+    budget,
+    categories: [],
+    keywords: [],
+    includeUnfiltered: true,
+  });
+  const basket = basketResult.budgetBasket;
+  if (!basket) {
+    return {
+      cartAction: { requested: true, status: 'product_not_found' },
+      catalogue: [],
+    };
+  }
+
+  const basketItems = basket.items.map((item) => ({
+    product: toCartProduct(item),
+    quantity: 1,
+    item,
+  }));
+
+  if (!user) {
+    return {
+      cartAction: {
+        requested: true,
+        status: 'not_logged_in',
+        budget,
+        basketTotal: basket.total,
+        items: basketItems.map(({ product, quantity }) => ({ product, quantity })),
+      },
+      catalogue: basket.items,
+    };
+  }
+
+  if (user.role !== 'customer') {
+    return {
+      cartAction: {
+        requested: true,
+        status: 'not_customer',
+        budget,
+        basketTotal: basket.total,
+        items: basketItems.map(({ product, quantity }) => ({ product, quantity })),
+      },
+      catalogue: [],
+    };
+  }
+
+  const added: { product: CartProductSummary; quantity: number; item: CatalogueItem }[] = [];
+  let cartTotal: number | undefined;
+  let cartItemCount: number | undefined;
+  for (const entry of basketItems) {
+    try {
+      const cartView = await addToCart(user.authUserId, {
+        productId: entry.item.productId,
+        quantity: 1,
+      });
+      added.push(entry);
+      cartTotal = cartView.summary.totalAmount;
+      cartItemCount = cartView.groups.reduce(
+        (sum, group) => sum + group.items.reduce((groupSum, item) => groupSum + item.quantity, 0),
+        0
+      );
+    } catch {
+      // Skip an item that could not be added and continue with the rest of the basket.
+    }
+  }
+
+  if (added.length === 0) {
+    return {
+      cartAction: { requested: true, status: 'out_of_stock', budget },
+      catalogue: basket.items,
+    };
+  }
+
+  return {
+    cartAction: {
+      requested: true,
+      status: 'added_basket',
+      budget,
+      basketTotal: basket.total,
+      items: added.map(({ product, quantity }) => ({ product, quantity })),
+      ...(cartItemCount !== undefined ? { cartItemCount } : {}),
+      ...(cartTotal !== undefined ? { cartTotal } : {}),
+    },
+    catalogue: added.map((entry) => entry.item),
+  };
 };
 
 const countByOrderStatus = async (match: Record<string, unknown>) => {
@@ -1175,18 +1314,24 @@ export async function buildAssistantContext(
       keywords.length > 0 ||
       (!isHowTo && (asksGroceryList || !SERVICE_INTENT_RE.test(message))));
 
+  const basketAddIntent = addToCartIntent && budget !== null;
+
   const [cartResult, catalogueResult, roleScope] = await Promise.all([
-    addToCartIntent
-      ? handleCartAction(user, message, keywords, categories)
-      : Promise.resolve(null),
-    needsCatalogue
-      ? findCatalogueProducts({
-          budget,
-          categories,
-          keywords,
-          includeUnfiltered: asksGroceryList,
-        })
-      : Promise.resolve({ items: [] as CatalogueItem[], budgetBasket: null as BudgetBasket | null }),
+    basketAddIntent
+      ? handleBasketCartAction(user, budget as number)
+      : addToCartIntent
+        ? handleCartAction(user, message, keywords, categories)
+        : Promise.resolve(null),
+    basketAddIntent || addToCartIntent
+      ? Promise.resolve({ items: [] as CatalogueItem[], budgetBasket: null as BudgetBasket | null })
+      : needsCatalogue
+        ? findCatalogueProducts({
+            budget,
+            categories,
+            keywords,
+            includeUnfiltered: asksGroceryList,
+          })
+        : Promise.resolve({ items: [] as CatalogueItem[], budgetBasket: null as BudgetBasket | null }),
     buildRoleScope(user),
   ]);
 
