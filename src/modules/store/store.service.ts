@@ -50,23 +50,30 @@ export async function updateMyStore(authUserId: string, input: UpdateStoreInput)
   if (!store) throw ApiError.notFound('You have not created a store yet', 'STORE_NOT_FOUND');
 
   const update: Record<string, unknown> = {};
+  const unset: Record<string, ''> = {};
   if (input.name !== undefined) update.name = input.name;
   if (input.description !== undefined) update.description = input.description;
   if (input.address !== undefined) update.address = input.address;
   if (input.phone !== undefined) update.phone = input.phone;
-  if (input.coverImage !== undefined) update.coverImage = input.coverImage || undefined;
+  if (input.coverImage !== undefined) {
+    if (input.coverImage) update.coverImage = input.coverImage;
+    else unset.coverImage = '';
+  }
 
   // A rejected store goes back to review after the manager edits it.
   if (store.approvalStatus === 'rejected') {
     update.approvalStatus = 'pending';
-    update.rejectionReason = undefined;
+    unset.rejectionReason = '';
   }
 
-  const updated = await Store.findOneAndUpdate(
-    { _id: store._id },
-    { $set: update },
-    { new: true, runValidators: true }
-  );
+  const operation: Record<string, unknown> = {};
+  if (Object.keys(update).length > 0) operation.$set = update;
+  if (Object.keys(unset).length > 0) operation.$unset = unset;
+
+  const updated = await Store.findOneAndUpdate({ _id: store._id }, operation, {
+    new: true,
+    runValidators: true,
+  });
   return updated;
 }
 

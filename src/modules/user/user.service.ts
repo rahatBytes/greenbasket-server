@@ -56,14 +56,25 @@ export async function completeRegistration(authUser: AuthUser, input: CompleteRe
 
 export async function updateProfile(userId: string | Types.ObjectId, input: UpdateProfileInput) {
   const update: Record<string, unknown> = {};
+  const unset: Record<string, ''> = {};
   if (input.name !== undefined) update.name = input.name;
   if (input.phone !== undefined) update.phone = input.phone;
   if (input.address !== undefined) update.address = input.address;
-  if (input.photoURL !== undefined) update.photoURL = input.photoURL || undefined;
+  if (input.photoURL !== undefined) {
+    if (input.photoURL) update.photoURL = input.photoURL;
+    else unset.photoURL = '';
+  }
 
-  const updated = await User.findByIdAndUpdate(userId, { $set: update }, { new: true, runValidators: true });
+  const operation: Record<string, unknown> = {};
+  if (Object.keys(update).length > 0) operation.$set = update;
+  if (Object.keys(unset).length > 0) operation.$unset = unset;
+
+  const updated = await User.findByIdAndUpdate(userId, operation, {
+    new: true,
+    runValidators: true,
+  });
   if (!updated) throw ApiError.notFound('User profile not found');
-  return updated;
+  return getUserProfile(updated._id);
 }
 
 export async function listManagers(query: ManagersQuery) {

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole, requireSession } from '../../middlewares/auth';
+import { uploadSingleImage } from '../../middlewares/upload';
 import validateRequest from '../../middlewares/validateRequest';
 import * as userController from './user.controller';
 import {
@@ -22,6 +23,7 @@ router.get('/me', requireAuth, userController.getMe);
 router.patch(
   '/profile',
   requireAuth,
+  uploadSingleImage,
   validateRequest({ body: updateProfileSchema }),
   userController.updateProfile
 );

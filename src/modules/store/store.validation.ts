@@ -5,26 +5,20 @@ const storeFields = {
   description: z.string().trim().max(1000).optional(),
   address: z.string().trim().max(300).optional(),
   phone: z
-    .string()
-    .trim()
-    .regex(/^[0-9+\-\s]{6,20}$/, 'Enter a valid phone number')
+    .union([z.string().trim().regex(/^[0-9+\-\s]{6,20}$/, 'Enter a valid phone number'), z.literal('')])
     .optional(),
   coverImage: z.union([z.string().trim().url().max(1000), z.literal('')]).optional(),
 };
 
 export const createStoreSchema = z.object(storeFields);
 
-export const updateStoreSchema = z
-  .object({
-    name: storeFields.name.optional(),
-    description: z.string().trim().max(1000).optional(),
-    address: z.string().trim().max(300).optional(),
-    phone: z.string().trim().max(20).optional(),
-    coverImage: storeFields.coverImage,
-  })
-  .refine((data) => Object.values(data).some((value) => value !== undefined), {
-    message: 'At least one field is required',
-  });
+export const updateStoreSchema = z.object({
+  name: storeFields.name.optional(),
+  description: z.string().trim().max(1000).optional(),
+  address: z.string().trim().max(300).optional(),
+  phone: z.string().trim().max(20).optional(),
+  coverImage: storeFields.coverImage,
+});
 
 export const adminCreateStoreSchema = z.object({
   ...storeFields,

@@ -1,3 +1,4 @@
+import { uploadImageBuffer } from '../../config/cloudinary';
 import ApiError from '../../utils/ApiError';
 import catchAsync from '../../utils/catchAsync';
 import sendResponse from '../../utils/sendResponse';
@@ -10,6 +11,19 @@ import type {
   StoreApprovalInput,
   UpdateStoreInput,
 } from './store.validation';
+
+const uploadStoreCover = async (file: Express.Multer.File | undefined): Promise<string> => {
+  if (!file) throw ApiError.badRequest('Cover image is required', 'IMAGE_REQUIRED');
+  try {
+    const uploaded = await uploadImageBuffer(file.buffer, 'greenbasket/stores');
+    return uploaded.url;
+  } catch (error) {
+    throw ApiError.badGateway(
+      error instanceof Error ? error.message : 'Image upload failed',
+      'IMAGE_UPLOAD_FAILED'
+    );
+  }
+};
 
 export const listPublicStores = catchAsync(async (_req, res) => {
   const data = await storeService.listPublicStores();
@@ -24,7 +38,11 @@ export const getMyStore = catchAsync(async (req, res) => {
 
 export const createMyStore = catchAsync(async (req, res) => {
   if (!req.authUser) throw ApiError.unauthorized();
-  const data = await storeService.createMyStore(req.authUser.id, req.body as CreateStoreInput);
+  const input: CreateStoreInput = { ...(req.body as CreateStoreInput) };
+  if (req.file) {
+    input.coverImage = await uploadStoreCover(req.file);
+  }
+  const data = await storeService.createMyStore(req.authUser.id, input);
   sendResponse(res, {
     statusCode: 201,
     message: 'Store submitted for admin approval',
@@ -34,7 +52,15 @@ export const createMyStore = catchAsync(async (req, res) => {
 
 export const updateMyStore = catchAsync(async (req, res) => {
   if (!req.authUser) throw ApiError.unauthorized();
-  const data = await storeService.updateMyStore(req.authUser.id, req.body as UpdateStoreInput);
+  const input: UpdateStoreInput = { ...(req.body as UpdateStoreInput) };
+  if (req.file) {
+    input.coverImage = await uploadStoreCover(req.file);
+  }
+  const hasUpdate = Boolean(req.file) || Object.values(input).some((value) => value !== undefined);
+  if (!hasUpdate) {
+    throw ApiError.badRequest('At least one field is required', 'VALIDATION_ERROR');
+  }
+  const data = await storeService.updateMyStore(req.authUser.id, input);
   sendResponse(res, { message: 'Store updated', data });
 });
 

@@ -13,16 +13,12 @@ export const completeRegistrationSchema = z.object({
     .optional(),
 });
 
-export const updateProfileSchema = z
-  .object({
-    name: z.string().trim().min(1, 'Name cannot be empty').max(80).optional(),
-    phone: z.string().trim().max(20).optional(),
-    address: z.string().trim().max(300).optional(),
-    photoURL: optionalPhotoUrl,
-  })
-  .refine((data) => Object.values(data).some((value) => value !== undefined), {
-    message: 'At least one field is required',
-  });
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(1, 'Name cannot be empty').max(80).optional(),
+  phone: z.string().trim().max(20).optional(),
+  address: z.string().trim().max(300).optional(),
+  photoURL: optionalPhotoUrl,
+});
 
 export const managersQuerySchema = z.object({
   status: z.enum(['pending', 'approved', 'rejected', 'all']).optional(),

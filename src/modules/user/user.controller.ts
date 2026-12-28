@@ -1,3 +1,4 @@
+import { uploadImageBuffer } from '../../config/cloudinary';
 import catchAsync from '../../utils/catchAsync';
 import sendResponse from '../../utils/sendResponse';
 import ApiError from '../../utils/ApiError';
@@ -31,7 +32,26 @@ export const getMe = catchAsync(async (req, res) => {
 
 export const updateProfile = catchAsync(async (req, res) => {
   if (!req.user) throw ApiError.unauthorized();
-  const data = await userService.updateProfile(req.user._id, req.body as UpdateProfileInput);
+  const input: UpdateProfileInput = { ...(req.body as UpdateProfileInput) };
+
+  if (req.file) {
+    try {
+      const uploaded = await uploadImageBuffer(req.file.buffer, 'greenbasket/avatars');
+      input.photoURL = uploaded.url;
+    } catch (error) {
+      throw ApiError.badGateway(
+        error instanceof Error ? error.message : 'Image upload failed',
+        'IMAGE_UPLOAD_FAILED'
+      );
+    }
+  }
+
+  const hasUpdate = Object.values(input).some((value) => value !== undefined);
+  if (!hasUpdate) {
+    throw ApiError.badRequest('At least one field is required', 'VALIDATION_ERROR');
+  }
+
+  const data = await userService.updateProfile(req.user._id, input);
   sendResponse(res, { message: 'Profile updated', data });
 });
 

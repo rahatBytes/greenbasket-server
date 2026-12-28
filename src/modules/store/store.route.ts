@@ -4,6 +4,7 @@ import {
   requireAuth,
   requireRole,
 } from '../../middlewares/auth';
+import { uploadSingleImage } from '../../middlewares/upload';
 import validateRequest from '../../middlewares/validateRequest';
 import * as storeController from './store.controller';
 import {
@@ -24,6 +25,7 @@ router.post(
   '/my-store',
   requireAuth,
   requireApprovedManager,
+  uploadSingleImage,
   validateRequest({ body: createStoreSchema }),
   storeController.createMyStore
 );
@@ -31,6 +33,7 @@ router.patch(
   '/my-store',
   requireAuth,
   requireApprovedManager,
+  uploadSingleImage,
   validateRequest({ body: updateStoreSchema }),
   storeController.updateMyStore
 );
