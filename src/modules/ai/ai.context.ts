@@ -16,6 +16,26 @@ import { escapeRegex } from '../../utils/helpers.js';
 
 export type ViewerRole = 'guest' | 'customer' | 'manager' | 'admin';
 
+export type ViewerAddress = {
+  latin: string;
+  bangla: string;
+};
+
+export const resolveViewerAddress = (
+  role: ViewerRole,
+  name?: string | null
+): ViewerAddress => {
+  if (role === 'admin') return { latin: 'Admin', bangla: 'Admin' };
+  const cleanName = (name ?? '').replace(/\s+/g, ' ').trim();
+  if (role === 'customer' && cleanName) {
+    return { latin: `Mr. ${cleanName}`, bangla: `মি. ${cleanName}` };
+  }
+  if (role === 'manager' && cleanName) {
+    return { latin: `Mr. ${cleanName}`, bangla: `মি. ${cleanName}` };
+  }
+  return { latin: 'Sir/Madam', bangla: 'স্যার/ম্যাডাম' };
+};
+
 export type CatalogueItem = {
   productId: string;
   name: string;
@@ -63,7 +83,7 @@ export type CartActionResult = {
 };
 
 export type AssistantContext = {
-  viewer: { role: ViewerRole; name?: string };
+  viewer: { role: ViewerRole; name?: string; address: ViewerAddress };
   budget: number | null;
   budgetBasket: BudgetBasket | null;
   catalogue: CatalogueItem[];
@@ -1171,8 +1191,12 @@ export async function buildAssistantContext(
   ]);
 
   const viewer: AssistantContext['viewer'] = user
-    ? { role: user.role as ViewerRole, name: user.name }
-    : { role: 'guest' };
+    ? {
+        role: user.role as ViewerRole,
+        name: user.name,
+        address: resolveViewerAddress(user.role as ViewerRole, user.name),
+      }
+    : { role: 'guest', address: resolveViewerAddress('guest') };
 
   const loginRequired =
     !user &&

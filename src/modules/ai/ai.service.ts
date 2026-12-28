@@ -4,6 +4,7 @@ import type { HydratedDocument } from 'mongoose';
 import config from '../../config/index.js';
 import type { IUser } from '../user/user.model.js';
 import { buildAssistantContext, type AssistantContext, type CatalogueItem } from './ai.context.js';
+import { normalizeAssistantReply } from './ai.address.js';
 import { SYSTEM_PROMPT } from './ai.prompt.js';
 import ApiError from '../../utils/ApiError.js';
 
@@ -95,11 +96,12 @@ const buildContents = (message: string, history: HistoryTurn[], context: Assista
   }));
 
   const language = detectReplyLanguage(message);
+  const addressKey = language === 'Bangla' ? 'bangla' : 'latin';
   contents.push({
     role: 'user',
     parts: [
       {
-        text: `DATA (authoritative, scoped to this viewer):\n${JSON.stringify(context)}\n\nReply language: ${languageInstruction(language)}. Write the entire reply ONLY in this language.\n\nUser message: ${message}`,
+        text: `DATA (authoritative, scoped to this viewer):\n${JSON.stringify(context)}\n\nReply language: ${languageInstruction(language)}. Write the entire reply ONLY in this language.\nGreeting address: use DATA.viewer.address.${addressKey} exactly for the greeting and any form of address.\n\nUser message: ${message}`,
       },
     ],
   });
@@ -140,7 +142,7 @@ export async function generateReply(
     },
   });
 
-  const reply = response.text ?? '';
+  const reply = normalizeAssistantReply(response.text ?? '', context, language);
   return {
     reply,
     products: suggestProducts(reply, context),
@@ -196,13 +198,34 @@ export async function streamReply(
       },
     });
 
+    let pending = '';
+    let prefixSent = false;
+    const emit = (text: string) => {
+      if (!text) return;
+      if (prefixSent) {
+        handlers.onDelta(text);
+        return;
+      }
+      pending += text;
+      if (/[,!\n]/.test(pending) || pending.length >= 160) {
+        prefixSent = true;
+        const normalized = normalizeAssistantReply(pending, context, language);
+        pending = '';
+        if (normalized) handlers.onDelta(normalized);
+      }
+    };
+
     for await (const chunk of stream) {
       if (handlers.signal.aborted) break;
       const text = chunk.text;
-      if (text) handlers.onDelta(text);
+      if (text) emit(text);
     }
 
     if (handlers.signal.aborted) return;
+    if (!prefixSent && pending) {
+      const normalized = normalizeAssistantReply(pending, context, language);
+      if (normalized) handlers.onDelta(normalized);
+    }
     handlers.onDone(randomUUID());
   } catch (error) {
     if (handlers.signal.aborted) return;
