@@ -5,6 +5,8 @@ import {
   LOW_STOCK_MAX,
   ORDER_STATUS,
 } from '../../config/constants';
+import { Cart } from '../cart/cart.model';
+import { addToCart } from '../cart/cart.service';
 import { Order } from '../order/order.model';
 import { Transaction } from '../payment/payment.model';
 import { Product } from '../product/product.model';
@@ -21,6 +23,7 @@ export type CatalogueItem = {
   price: number;
   unit: string;
   stock: number;
+  image: string;
   storeName: string;
   url: string;
 };
@@ -31,11 +34,41 @@ export type BudgetBasket = {
   items: CatalogueItem[];
 };
 
+export type CartActionStatus =
+  | 'added'
+  | 'insufficient_stock'
+  | 'out_of_stock'
+  | 'product_not_found'
+  | 'missing_product'
+  | 'not_logged_in'
+  | 'not_customer';
+
+export type CartActionResult = {
+  requested: true;
+  status: CartActionStatus;
+  product?: Pick<
+    CatalogueItem,
+    'productId' | 'name' | 'price' | 'unit' | 'stock' | 'image' | 'storeName'
+  >;
+  requestedQuantity?: number;
+  addedQuantity?: number;
+  availableStock?: number;
+  maxAddable?: number;
+  existingCartQuantity?: number;
+  cartQuantityAfter?: number;
+  cartItemCount?: number;
+  cartSubtotal?: number;
+  cartTotal?: number;
+  deliveryCharge?: number;
+};
+
 export type AssistantContext = {
   viewer: { role: ViewerRole; name?: string };
   budget: number | null;
   budgetBasket: BudgetBasket | null;
   catalogue: CatalogueItem[];
+  cartAction?: CartActionResult;
+  loginRequired?: boolean;
   account?: Record<string, unknown>;
   manager?: Record<string, unknown>;
   admin?: Record<string, unknown>;
@@ -44,7 +77,7 @@ export type AssistantContext = {
 const BANGLA_DIGITS = '০১২৩৪৫৬৭৮৯';
 const MAX_BUDGET = 1_000_000;
 
-const normalizeDigits = (text: string) =>
+export const normalizeDigits = (text: string) =>
   text.replace(/[০-৯]/g, (digit) => String(BANGLA_DIGITS.indexOf(digit)));
 
 const isoDate = (value?: Date | string) => {
@@ -88,7 +121,10 @@ const STOPWORDS = new Set([
   'make', 'making', 'home', 'household', 'essentials', 'essential', 'everyday', 'day', 'days',
   'week', 'month', 'per', 'person', 'people', 'family', 'small', 'big', 'large', 'medium', 'pack',
   'packs', 'kg', 'gram', 'grams', 'gm', 'litre', 'liter', 'ltr', 'piece', 'pieces', 'pcs',
-  'dozen', 'bottle', 'bottles', 'bazars', 'baskets', 'lists',
+  'dozen', 'bottle', 'bottles', 'bazars', 'baskets', 'lists', 'add', 'cart', 'into', 'put',
+  'vegetable', 'vegetables', 'fruit', 'fruits', 'snack', 'snacks', 'beverage', 'beverages',
+  'drink', 'drinks', 'spice', 'spices', 'dairy', 'bakery', 'grain', 'grains', 'party', 'for',
+  'amake', 'daw', 'dio', 'diye', 'dedao', 'dedaw', 'jaldi', 'taratari', 'please', 'plz',
   // Banglish function and filler words
   'amar', 'ami', 'amake', 'amader', 'apni', 'apnar', 'apnader', 'tumi', 'tomar', 'tomader',
   'tader', 'tahole', 'tobe', 'ebong', 'r', 'o', 'e', 'er', 'ta', 'tar', 'tai', 'take', 'gulo',
@@ -106,6 +142,8 @@ const STOPWORDS = new Set([
   'madam', 'assalamu', 'alaikum', 'assalamualaikum', 'salam', 'walaikum', 'welcome', 'fine',
   'cool', 'great', 'awesome', 'super', 'dhonnobad', 'dhonyobad', 'moddhe', 'vitor', 'bhitor',
   'bhitore', 'vitore', 'niche', 'upor', 'upore', 'dam', 'daam', 'jinis', 'jinish', 'bostu',
+  'one', 'ek', 'two', 'dui', 'three', 'tin', 'four', 'char', 'five', 'panch',
+  'six', 'choy', 'seven', 'saat', 'eight', 'aat', 'nine', 'noy', 'ten', 'dosh',
 ]);
 
 const PRODUCT_SYNONYMS: Record<string, string[]> = {
@@ -211,18 +249,47 @@ const PRODUCT_SYNONYMS: Record<string, string[]> = {
   murgite: ['chicken'],
 };
 
+// Only explicit category words live here. Specific products (milk, egg, rice, chicken,
+// fish, tea, bread, ...) are matched as keywords so a request for "milk" never returns
+// every Dairy & Eggs product.
 const CATEGORY_HINTS: Record<string, string[]> = {
-  Vegetables: ['vegetable', 'vegetables', 'sobji', 'shobji', 'সবজি'],
-  Fruits: ['fruit', 'fruits', 'fol', 'ফল'],
-  'Dairy & Eggs': ['dairy', 'milk', 'egg', 'eggs', 'doodh', 'dudh', 'dim', 'দুধ', 'ডিম'],
-  'Meat & Fish': ['meat', 'fish', 'chicken', 'beef', 'mutton', 'murgi', 'mangsho', 'mach', 'মাছ', 'মাংস', 'মুরগি'],
-  'Rice & Grains': ['rice', 'grain', 'grains', 'chal', 'dal', 'daal', 'lentil', 'lentils', 'চাল', 'ডাল'],
-  Snacks: ['snack', 'snacks', 'biscuit', 'biscuits', 'বিস্কুট', 'স্ন্যাকস'],
-  Beverages: ['beverage', 'beverages', 'drink', 'drinks', 'tea', 'coffee', 'juice', 'cha', 'চা', 'কফি', 'জুস'],
-  Spices: ['spice', 'spices', 'masala', 'moshla', 'মসলা'],
-  Bakery: ['bakery', 'bread', 'cake', 'ruti', 'রুটি', 'বেকারি'],
+  Vegetables: ['vegetable', 'vegetables', 'sobji', 'shobji', 'সবজি', 'সবজির'],
+  Fruits: ['fruit', 'fruits', 'fol', 'ফলের', 'ফল'],
+  'Dairy & Eggs': ['dairy', 'ডেইরি', 'দুগ্ধ'],
+  'Rice & Grains': ['grain', 'grains', 'rice & grains', 'rice and grains', 'শস্য'],
+  Snacks: ['snack', 'snacks', 'স্ন্যাকস'],
+  Beverages: ['beverage', 'beverages', 'drink', 'drinks', 'পানীয়'],
+  Spices: ['spice', 'spices', 'masala', 'মসলা', 'মশলা'],
+  Bakery: ['bakery', 'বেকারি'],
+  'Meat & Fish': ['meat & fish', 'meat and fish'],
   Others: [],
 };
+
+const GROCERY_LIST_RE =
+  /\b(?:grocery|groceries|bazar|bajar|bazaar|shopping|weekly|monthly|meal|meals|recipe|recipes|breakfast|lunch|dinner|healthy|ingredients?|list)\b|বাজার|কেনাকাটা|খাবার|রেসিপি|নাস্তা|লিস্ট|তালিকা/i;
+
+// Words that describe a category, not a specific product. They must not narrow a
+// category query down to product-name matching.
+const GENERIC_CATEGORY_TERMS = new Set([
+  'vegetable', 'vegetables', 'fruit', 'fruits', 'snack', 'snacks', 'beverage',
+  'beverages', 'drink', 'drinks', 'spice', 'spices', 'masala', 'dairy', 'bakery',
+  'grain', 'grains',
+]);
+
+const HOW_TO_RE =
+  /\bhow\s+(?:do|to|can|should|could)\b|\bkivabe\b|\bkibhabe\b|\bkivhabe\b|\bkemne\b|\bkemon\s+kore\b|কিভাবে|কীভাবে|কেমনে/i;
+
+const CART_WORD_RE = /\bcart\b|কার্ট|কারটে/i;
+const ADD_VERB_RE =
+  /\b(?:add|put|insert|include|dukhao|dhukao|dhalo|dalo|diye\s+(?:dao|daw|de|dio|din|den|diben)|kore\s+(?:dao|daw|de|dio|din|den|diben)|kore\s+dibo|please\s+add|add\s+please)\b|অ্যাড|অ্যাড\s*কর|যোগ\s*কর|ঢুকিয়ে|দিয়ে\s*দাও|দিয়ে\s*দিও|করে\s*দাও|করে\s*দিন|করে\s*দিও|করে\s*দেবেন/i;
+
+const CART_IMPERATIVE_RE =
+  /\b(?:add|অ্যাড|যোগ)\b.*\b(?:kore\s+(?:dao|daw|de|dio|din|den|diben|koro|korun)|koro|korun|korben|dao|daw|dio|din|den|diben|please)\b|\b(?:kore\s+(?:dao|daw|de|dio|din|den|diben))\b|অ্যাড\s*কর[েো]?\s*(?:দাও|দিও|দিন|দেবেন)|যোগ\s*কর[েো]?\s*(?:দাও|দিও|দিন)|(?:দিয়ে|করে)\s*(?:দাও|দিও|দিন)/i;
+
+const PERSONAL_QUERY_RE =
+  /\b(?:my|mine|amake|amar|amader)\b|আমার|আমাকে|আমাদের/i;
+const PERSONAL_TOPIC_RE =
+  /\b(?:orders?|profile|account|cart|purchases?|payments?|spent|spending|address|phone|email)\b|অর্ডার|প্রোফাইল|একাউন্ট|কার্ট|পেমেন্ট|ঠিকানা|ফোন|ইমেইল/i;
 
 const SERVICE_INTENT_RE =
   /\b(?:orders?|profile|account|dashboard|login|sign\s*in|signin|sign\s*up|password|store|manager|admin|revenue|pending|completed?|failed|cancel(?:led)?|payment|paid|unpaid|stock|low\s*stock|sales?|transaction|transactions?|approv(?:e|al)|name|phone|mobile|address|email|photo|picture|image|avatar|contact|role|how\s+do\s+i|how\s+to|kivabe|kibhabe|kivhabe)\b|অর্ডার|প্রোফাইল|একাউন্ট|ড্যাশবোর্ড|লগইন|পাসওয়ার্ড|স্টোর|ম্যানেজার|অ্যাডমিন|রেভিনিউ|পেন্ডিং|কমপ্লিট|ফেইল|পেমেন্ট|স্টক|ট্রানজেকশন|কিভাবে|কীভাবে|নাম|ফোন|মোবাইল|ঠিকানা|ইমেইল|ছবি|তথ্য|ভূমিকা/i;
@@ -263,7 +330,18 @@ const matchesTerm = (text: string, term: string) => {
   if (/^[a-z0-9\s&]+$/i.test(term)) {
     return new RegExp(`\\b${escapeRegex(term)}\\b`, 'i').test(text);
   }
-  return text.includes(term);
+  // Bangla terms need a word boundary check: "চা" must not match inside "চাল".
+  let from = 0;
+  while (from <= text.length) {
+    const index = text.indexOf(term, from);
+    if (index < 0) return false;
+    const before = index > 0 ? text[index - 1] : '';
+    const after = text[index + term.length] ?? '';
+    const wordChar = /[\p{L}\p{M}]/u;
+    if (!(before && wordChar.test(before)) && !(after && wordChar.test(after))) return true;
+    from = index + 1;
+  }
+  return false;
 };
 
 export const extractSearchTerms = (message: string): string[] => {
@@ -278,14 +356,139 @@ export const extractSearchTerms = (message: string): string[] => {
 
   const asciiTokens = lower.match(/[a-z0-9]+/g) ?? [];
   for (const raw of asciiTokens) {
-    if (/^\d+$/.test(raw) || STOPWORDS.has(raw)) continue;
+    if (/\d/.test(raw) || STOPWORDS.has(raw)) continue;
     const token = raw.replace(/(?:gulo|gulor|er)$/, '');
     if (token.length < 3 || STOPWORDS.has(token)) continue;
     terms.add(token);
   }
 
+  for (const generic of GENERIC_CATEGORY_TERMS) terms.delete(generic);
   return [...terms].slice(0, 10);
 };
+
+// Cart requests: "3 kg rice cart e add kore daw", "add 2 milk to cart",
+// "৩ কেজি চাল কার্টে অ্যাড করে দাও". How-to questions never mutate the cart.
+export const isAddToCartIntent = (message: string): boolean => {
+  const text = message.trim();
+  if (!text || HOW_TO_RE.test(text)) return false;
+  const hasCart = CART_WORD_RE.test(text);
+  const hasAdd = ADD_VERB_RE.test(text) || /\badd\b|অ্যাড|যোগ/i.test(text);
+  if (hasCart && hasAdd) return true;
+  if (!hasAdd) return false;
+  if (/\b(?:order|checkout|buy\s+now|place\s+order)\b|অর্ডার\s*(?:কর|প্লেস)/i.test(text)) {
+    return false;
+  }
+  if (extractQuantityInfo(text)) return true;
+  return /\b(?:kore\s+(?:dao|daw|de|dio|din|den|diben))\b|করে\s*(?:দাও|দিও|দিন|দেবেন)/i.test(text);
+};
+
+const BANGLA_NUMBER_WORDS: Record<string, number> = {
+  'এক': 1, 'দুই': 2, 'দুটো': 2, 'দুইটা': 2, 'তিন': 3, 'তিনটা': 3, 'চার': 4, 'চারটা': 4,
+  'পাঁচ': 5, 'পাঁচটা': 5, 'ছয়': 6, 'ছয়টা': 6, 'সাত': 7, 'সাতটা': 7, 'আট': 8, 'আটটা': 8,
+  'নয়': 9, 'নয়টা': 9, 'দশ': 10, 'দশটা': 10,
+};
+
+const LATIN_NUMBER_WORDS: Record<string, number> = {
+  one: 1, ek: 1, two: 2, dui: 2, three: 3, tin: 3, four: 4, char: 4, five: 5,
+  panch: 5, six: 6, choy: 6, seven: 7, saat: 7, eight: 8, aat: 8, nine: 9, noy: 9,
+  ten: 10, dosh: 10,
+};
+
+const replaceQuantityWords = (text: string) => {
+  let out = text;
+  // "ekta / duita / tinta" -> "1 ta / 2 ta / 3 ta"
+  out = out.replace(
+    /\b(ek|dui|tin|char|panch|choy|saat|aat|noy|dosh)ta\b/gi,
+    (_match, word: string) => `${LATIN_NUMBER_WORDS[word.toLowerCase()] ?? ''} ta`
+  );
+  out = out.replace(
+    /\b(one|ek|two|dui|three|tin|four|char|five|panch|six|choy|seven|saat|eight|aat|nine|noy|ten|dosh)\b/gi,
+    (match) => String(LATIN_NUMBER_WORDS[match.toLowerCase()] ?? match)
+  );
+  const banglaWordAlt = Object.keys(BANGLA_NUMBER_WORDS)
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegex)
+    .join('|');
+  out = out.replace(
+    new RegExp(banglaWordAlt, 'gu'),
+    (match) => String(BANGLA_NUMBER_WORDS[match] ?? match)
+  );
+  return out;
+};
+
+type QuantityInfo = { quantity: number; unit: string | null };
+
+const ASCII_QTY_RE =
+  /(\d+(?:\.\d+)?)\s*(kg|kgs|kilograms?|kilos?|grams?|gms?|gm|g|litres?|liters?|ltrs?|ltr|l|ml|pcs?|pieces?|packs?|packets?|bottles?|dozen|ta|ti)(?![a-z])/i;
+const BANGLA_QTY_RE = /(\d+(?:\.\d+)?)\s*(কেজি|কিলো|গ্রাম|লিটার|মিলি|পিস|টা|টি|প্যাকেট|প্যাক|বোতল|ডজন|হালি)/;
+const PLAIN_QTY_RE = /(\d+(?:\.\d+)?)/;
+
+export const extractQuantityInfo = (message: string): QuantityInfo | null => {
+  let text = replaceQuantityWords(normalizeDigits(message).toLowerCase());
+  // Currency amounts are budget, not quantity.
+  text = text
+    .replace(/(?:৳|tk\.?|bdt|taka|takar|taker|টাকা|টাকার)\s*\d+(?:\.\d+)?/gi, ' ')
+    .replace(/\d+(?:\.\d+)?\s*(?:৳|tk\.?|bdt|taka|takar|taker|টাকা|টাকার)/gi, ' ');
+
+  const candidates: { index: number; value: number; unit: string | null }[] = [];
+  for (const regex of [ASCII_QTY_RE, BANGLA_QTY_RE]) {
+    const global = new RegExp(regex.source, 'gi');
+    for (const match of text.matchAll(global)) {
+      const value = Number(match[1]);
+      if (Number.isFinite(value) && value > 0) {
+        candidates.push({ index: match.index ?? 0, value, unit: match[2] ?? null });
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    const plain = text.match(PLAIN_QTY_RE);
+    if (!plain) return null;
+    const value = Number(plain[1]);
+    return Number.isFinite(value) && value > 0 ? { quantity: value, unit: null } : null;
+  }
+  candidates.sort((a, b) => a.index - b.index);
+  return { quantity: candidates[0].value, unit: candidates[0].unit };
+};
+
+const parseUnitAmount = (amount: number, unit?: string | null) => {
+  if (!unit) return null;
+  const u = unit.trim().toLowerCase();
+  if (/^(?:kg|kgs|kilograms?|kilos?|কেজি|কিলো)$/.test(u)) return { dim: 'mass', base: amount * 1000 };
+  if (/^(?:g|gm|grams?|gram|গ্রাম)$/.test(u)) return { dim: 'mass', base: amount };
+  if (/^(?:l|ltr|ltrs?|litres?|liters?|লিটার)$/.test(u)) return { dim: 'volume', base: amount * 1000 };
+  if (/^(?:ml|মিলি)$/.test(u)) return { dim: 'volume', base: amount };
+  if (/^(?:dozen|ডজন)$/.test(u)) return { dim: 'count', base: amount * 12 };
+  if (/^(?:pcs?|pieces?|পিস|ta|ti|টা|টি)$/.test(u)) return { dim: 'count', base: amount };
+  return { dim: 'count', base: amount };
+};
+
+const parseProductUnit = (unit: string) => {
+  const normalized = normalizeDigits(unit).toLowerCase().trim();
+  const match = normalized.match(
+    /(\d+(?:\.\d+)?)\s*(kg|kgs|kilograms?|kilos?|কেজি|কিলো|grams?|gms?|gm|g|গ্রাম|litres?|liters?|ltrs?|ltr|l|লিটার|ml|মিলি|pcs?|pieces?|পিস|dozen|ডজন|bottles?|বোতল|packs?|packets?|প্যাকেট|প্যাক|ta|ti|টা|টি)?/i
+  );
+  if (!match || !match[1]) return null;
+  return parseUnitAmount(Number(match[1]), match[2] ?? null);
+};
+
+const resolveCartQuantity = (item: CatalogueItem, info: QuantityInfo | null): number => {
+  if (!info) return 1;
+  let qty = Math.max(1, Math.round(info.quantity));
+  const requestedUnit = parseUnitAmount(info.quantity, info.unit);
+  const productUnit = parseProductUnit(item.unit);
+  if (requestedUnit && productUnit && requestedUnit.dim === productUnit.dim && productUnit.base > 0) {
+    const ratio = requestedUnit.base / productUnit.base;
+    if (ratio >= 1) {
+      qty = Math.abs(ratio - Math.round(ratio)) < 0.001 ? Math.round(ratio) : Math.round(ratio);
+    } else {
+      qty = 1;
+    }
+  }
+  return Math.min(999, Math.max(1, qty));
+};
+
+// Backwards-compatible alias kept for the catalogue search helper.
+const extractKeywords = extractSearchTerms;
 
 const buildBudgetBasket = (items: CatalogueItem[], budget: number): BudgetBasket | null => {
   const affordable = items
@@ -325,47 +528,62 @@ const buildBudgetBasket = (items: CatalogueItem[], budget: number): BudgetBasket
   return { budget, total, items: basketItems };
 };
 
+const pickCurated = (items: CatalogueItem[], limit: number): CatalogueItem[] => {
+  const picked: CatalogueItem[] = [];
+  const seenIds = new Set<string>();
+  const seenCategories = new Set<string>();
+  for (const item of items) {
+    if (picked.length >= limit) break;
+    if (seenCategories.has(item.category)) continue;
+    seenCategories.add(item.category);
+    seenIds.add(item.productId);
+    picked.push(item);
+  }
+  for (const item of items) {
+    if (picked.length >= limit) break;
+    if (seenIds.has(item.productId)) continue;
+    seenIds.add(item.productId);
+    picked.push(item);
+  }
+  return picked;
+};
+
 const findCatalogueProducts = async ({
   budget,
   categories,
   keywords,
+  includeUnfiltered = false,
 }: {
   budget: number | null;
   categories: string[];
   keywords: string[];
+  includeUnfiltered?: boolean;
 }): Promise<{ items: CatalogueItem[]; budgetBasket: BudgetBasket | null }> => {
   const storeIds = await Store.find({ approvalStatus: 'approved', isActive: true }).distinct('_id');
-  const baseFilter: Record<string, unknown> = {
+  if (storeIds.length === 0) return { items: [], budgetBasket: null };
+
+  const filtered = categories.length > 0 || keywords.length > 0;
+  if (!filtered && budget === null && !includeUnfiltered) {
+    return { items: [], budgetBasket: null };
+  }
+
+  const filter: Record<string, unknown> = {
     isActive: true,
     stock: { $gt: 0 },
     storeId: { $in: storeIds },
   };
-  const filter: Record<string, unknown> = { ...baseFilter };
   if (categories.length > 0) filter.category = { $in: categories };
+  // Match product names only, so a request for one product or category never pulls in
+  // unrelated items (description matches would bring in unrelated recommendations).
   if (keywords.length > 0) {
-    const keywordRegex = new RegExp(keywords.map(escapeRegex).join('|'), 'i');
-    filter.$or = [{ name: keywordRegex }, { description: keywordRegex }];
+    filter.name = new RegExp(keywords.map(escapeRegex).join('|'), 'i');
   }
 
-  const fetchLimit = budget !== null ? 80 : 30;
-  let products = await Product.find(filter)
+  const fetchLimit = budget !== null ? 120 : 24;
+  const products = await Product.find(filter)
     .sort({ isFeatured: -1, stock: -1, createdAt: -1 })
     .limit(fetchLimit)
     .lean();
-
-  // If a category matched but the extra keywords were too narrow (e.g. "chicken curry"),
-  // show that category's products instead of nothing.
-  if (products.length === 0 && categories.length > 0) {
-    const categoryFilter: Record<string, unknown> = {
-      ...baseFilter,
-      category: { $in: categories },
-    };
-    products = await Product.find(categoryFilter)
-      .sort({ isFeatured: -1, stock: -1, createdAt: -1 })
-      .limit(24)
-      .lean();
-  }
-
   if (products.length === 0) return { items: [], budgetBasket: null };
 
   const stores = await Store.find({ _id: { $in: products.map((product) => product.storeId) } })
@@ -380,25 +598,263 @@ const findCatalogueProducts = async ({
     price: effectivePrice(product),
     unit: product.unit,
     stock: product.stock,
+    image: product.image,
     storeName: storeMap.get(product.storeId.toString()) ?? 'GreenBasket',
     url: `/shop/${product._id.toString()}`,
   }));
 
-  const budgetBasket = budget !== null ? buildBudgetBasket(items, budget) : null;
+  if (budget !== null) {
+    const budgetBasket = buildBudgetBasket(items, budget);
+    return budgetBasket
+      ? { items: budgetBasket.items, budgetBasket }
+      : { items: [], budgetBasket: null };
+  }
 
-  if (budgetBasket) {
-    const seen = new Set<string>();
-    const merged: CatalogueItem[] = [];
-    for (const item of [...budgetBasket.items, ...items]) {
-      if (seen.has(item.productId)) continue;
-      seen.add(item.productId);
-      merged.push(item);
-      if (merged.length >= 24) break;
-    }
-    return { items: merged, budgetBasket };
+  if (!filtered) {
+    // Generic grocery-list style request: a small diverse selection, never the full catalogue.
+    return { items: pickCurated(items, 6), budgetBasket: null };
   }
 
   return { items: items.slice(0, 20), budgetBasket: null };
+};
+
+type CartProductMatch = {
+  item: CatalogueItem;
+  score: number;
+  isFeatured: boolean;
+};
+
+const findCartProductCandidates = async (
+  keywords: string[],
+  categories: string[]
+): Promise<CartProductMatch[]> => {
+  if (keywords.length === 0) return [];
+  const storeIds = await Store.find({ approvalStatus: 'approved', isActive: true }).distinct('_id');
+  if (storeIds.length === 0) return [];
+
+  const nameRegex = new RegExp(keywords.map(escapeRegex).join('|'), 'i');
+  const filter: Record<string, unknown> = {
+    isActive: true,
+    storeId: { $in: storeIds },
+    name: nameRegex,
+  };
+  if (categories.length > 0) filter.category = { $in: categories };
+
+  const products = await Product.find(filter).limit(25).lean();
+  if (products.length === 0) return [];
+
+  const stores = await Store.find({ _id: { $in: products.map((product) => product.storeId) } })
+    .select('name')
+    .lean();
+  const storeMap = new Map(stores.map((store) => [store._id.toString(), store.name]));
+  const lowerKeywords = keywords.map((keyword) => keyword.toLowerCase());
+
+  return products
+    .map((product) => {
+      const name = product.name.toLowerCase();
+      let score = 0;
+      for (const keyword of lowerKeywords) {
+        if (name === keyword) score += 100;
+        else if (name.startsWith(keyword)) score += 40;
+        else if (new RegExp(`\\b${escapeRegex(keyword)}\\b`).test(name)) score += 25;
+        else if (name.includes(keyword)) score += 10;
+      }
+      const item: CatalogueItem = {
+        productId: product._id.toString(),
+        name: product.name,
+        category: product.category,
+        price: effectivePrice(product),
+        unit: product.unit,
+        stock: product.stock,
+        image: product.image,
+        storeName: storeMap.get(product.storeId.toString()) ?? 'GreenBasket',
+        url: `/shop/${product._id.toString()}`,
+      };
+      return { item, score, isFeatured: Boolean(product.isFeatured) };
+    })
+    .filter((match) => match.score > 0)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.item.stock - a.item.stock ||
+        Number(b.isFeatured) - Number(a.isFeatured)
+    );
+};
+
+const toCartProduct = (item: CatalogueItem): NonNullable<CartActionResult['product']> => ({
+  productId: item.productId,
+  name: item.name,
+  price: item.price,
+  unit: item.unit,
+  stock: item.stock,
+  image: item.image,
+  storeName: item.storeName,
+});
+
+const handleCartAction = async (
+  user: HydratedDocument<IUser> | undefined,
+  message: string,
+  keywords: string[],
+  categories: string[]
+): Promise<{ cartAction: CartActionResult; catalogue: CatalogueItem[] }> => {
+  const quantityInfo = extractQuantityInfo(message);
+  const candidates = await findCartProductCandidates(keywords, categories);
+  const topProduct = candidates[0]?.item;
+
+  if (!user) {
+    return {
+      cartAction: {
+        requested: true,
+        status: 'not_logged_in',
+        ...(topProduct
+          ? {
+              product: toCartProduct(topProduct),
+              requestedQuantity: resolveCartQuantity(topProduct, quantityInfo),
+            }
+          : {}),
+      },
+      catalogue: topProduct ? [topProduct] : [],
+    };
+  }
+
+  if (user.role !== 'customer') {
+    return {
+      cartAction: {
+        requested: true,
+        status: 'not_customer',
+        ...(topProduct
+          ? {
+              product: toCartProduct(topProduct),
+              requestedQuantity: resolveCartQuantity(topProduct, quantityInfo),
+            }
+          : {}),
+      },
+      catalogue: topProduct ? [topProduct] : [],
+    };
+  }
+
+  if (keywords.length === 0) {
+    return {
+      cartAction: { requested: true, status: 'missing_product' },
+      catalogue: [],
+    };
+  }
+
+  if (candidates.length === 0 || !topProduct) {
+    return {
+      cartAction: { requested: true, status: 'product_not_found' },
+      catalogue: [],
+    };
+  }
+
+  const cart = await Cart.findOne({ userId: user.authUserId }).lean();
+  const existingMap = new Map<string, number>();
+  for (const item of cart?.items ?? []) {
+    existingMap.set(item.productId.toString(), item.quantity);
+  }
+
+  const evaluated = candidates
+    .map((candidate) => {
+      const requestedQuantity = resolveCartQuantity(candidate.item, quantityInfo);
+      const existingCartQuantity = existingMap.get(candidate.item.productId) ?? 0;
+      const maxAddable = Math.max(0, candidate.item.stock - existingCartQuantity);
+      return {
+        ...candidate,
+        requestedQuantity,
+        existingCartQuantity,
+        maxAddable,
+        enough: candidate.item.stock > 0 && maxAddable >= requestedQuantity,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(b.enough) - Number(a.enough) ||
+        b.item.stock - a.item.stock ||
+        Number(b.isFeatured) - Number(a.isFeatured)
+    );
+
+  const chosen = evaluated[0];
+  const productSummary = toCartProduct(chosen.item);
+
+  if (chosen.item.stock <= 0) {
+    return {
+      cartAction: {
+        requested: true,
+        status: 'out_of_stock',
+        product: productSummary,
+        requestedQuantity: chosen.requestedQuantity,
+        availableStock: 0,
+        maxAddable: 0,
+        existingCartQuantity: chosen.existingCartQuantity,
+      },
+      catalogue: [chosen.item],
+    };
+  }
+
+  if (!chosen.enough) {
+    return {
+      cartAction: {
+        requested: true,
+        status: 'insufficient_stock',
+        product: productSummary,
+        requestedQuantity: chosen.requestedQuantity,
+        availableStock: chosen.item.stock,
+        maxAddable: chosen.maxAddable,
+        existingCartQuantity: chosen.existingCartQuantity,
+      },
+      catalogue: [chosen.item],
+    };
+  }
+
+  try {
+    const cartView = await addToCart(user.authUserId, {
+      productId: chosen.item.productId,
+      quantity: chosen.requestedQuantity,
+    });
+    const cartItemCount = cartView.groups.reduce(
+      (sum, group) => sum + group.items.reduce((groupSum, item) => groupSum + item.quantity, 0),
+      0
+    );
+    const newCartQuantity = chosen.existingCartQuantity + chosen.requestedQuantity;
+    return {
+      cartAction: {
+        requested: true,
+        status: 'added',
+        product: productSummary,
+        requestedQuantity: chosen.requestedQuantity,
+        addedQuantity: chosen.requestedQuantity,
+        availableStock: chosen.item.stock,
+        existingCartQuantity: chosen.existingCartQuantity,
+        cartQuantityAfter: newCartQuantity,
+        maxAddable: Math.max(0, chosen.item.stock - newCartQuantity),
+        cartItemCount,
+        cartSubtotal: cartView.summary.subtotal,
+        cartTotal: cartView.summary.totalAmount,
+        deliveryCharge: cartView.summary.deliveryCharge,
+      },
+      catalogue: [chosen.item],
+    };
+  } catch (error) {
+    if ((error as { code?: string }).code === 'INSUFFICIENT_STOCK') {
+      return {
+        cartAction: {
+          requested: true,
+          status: 'insufficient_stock',
+          product: productSummary,
+          requestedQuantity: chosen.requestedQuantity,
+          availableStock: chosen.item.stock,
+          maxAddable: chosen.maxAddable,
+          existingCartQuantity: chosen.existingCartQuantity,
+        },
+        catalogue: [chosen.item],
+      };
+    }
+    return {
+      cartAction: { requested: true, status: 'product_not_found' },
+      catalogue: [],
+    };
+  }
 };
 
 const countByOrderStatus = async (match: Record<string, unknown>) => {
@@ -685,17 +1141,31 @@ export async function buildAssistantContext(
   const budget = extractBudget(message);
   const categories = extractCategories(message);
   const keywords = extractSearchTerms(message);
-  const smallTalk = SMALL_TALK_RE.test(message.trim());
+  const trimmed = message.trim();
+  const smallTalk = SMALL_TALK_RE.test(trimmed);
+  const addToCartIntent = isAddToCartIntent(message);
+  const asksGroceryList = GROCERY_LIST_RE.test(message);
+  const isHowTo = HOW_TO_RE.test(message);
+  const asksPersonal = PERSONAL_QUERY_RE.test(message) && PERSONAL_TOPIC_RE.test(message);
   const needsCatalogue =
     !smallTalk &&
+    !addToCartIntent &&
     (budget !== null ||
       categories.length > 0 ||
       keywords.length > 0 ||
-      !SERVICE_INTENT_RE.test(message));
+      (!isHowTo && (asksGroceryList || !SERVICE_INTENT_RE.test(message))));
 
-  const [catalogueResult, roleScope] = await Promise.all([
+  const [cartResult, catalogueResult, roleScope] = await Promise.all([
+    addToCartIntent
+      ? handleCartAction(user, message, keywords, categories)
+      : Promise.resolve(null),
     needsCatalogue
-      ? findCatalogueProducts({ budget, categories, keywords })
+      ? findCatalogueProducts({
+          budget,
+          categories,
+          keywords,
+          includeUnfiltered: asksGroceryList,
+        })
       : Promise.resolve({ items: [] as CatalogueItem[], budgetBasket: null as BudgetBasket | null }),
     buildRoleScope(user),
   ]);
@@ -704,11 +1174,18 @@ export async function buildAssistantContext(
     ? { role: user.role as ViewerRole, name: user.name }
     : { role: 'guest' };
 
+  const loginRequired =
+    !user &&
+    (cartResult?.cartAction.status === 'not_logged_in' ||
+      (asksPersonal && !isHowTo));
+
   return {
     viewer,
     budget,
-    budgetBasket: catalogueResult.budgetBasket,
-    catalogue: catalogueResult.items,
+    budgetBasket: cartResult ? null : catalogueResult.budgetBasket,
+    catalogue: cartResult ? cartResult.catalogue : catalogueResult.items,
+    ...(cartResult ? { cartAction: cartResult.cartAction } : {}),
+    ...(loginRequired ? { loginRequired: true } : {}),
     ...roleScope,
   };
 }

@@ -9,11 +9,21 @@ import ApiError from '../../utils/ApiError';
 
 type HistoryTurn = { role: 'user' | 'model'; content: string };
 
+export type AiAction = {
+  type: 'login';
+  label: string;
+  href: string;
+};
+
 type AiReply = {
   reply: string;
   products: CatalogueItem[];
   conversationId: string;
+  action?: AiAction;
+  cartUpdated?: boolean;
 };
+
+export type ReplyLanguage = 'Bangla' | 'English' | 'Banglish';
 
 const MAX_HISTORY_TURNS = 6;
 const MAX_OUTPUT_TOKENS = 800;
@@ -48,17 +58,34 @@ const BANGLISH_MARKERS = new Set([
   'tobe', 'konta', 'kon', 'kono', 'na', 'ni', 'ta', 'er', 'e', 'o',
 ]);
 
-export const detectReplyLanguage = (message: string): 'Bangla' | 'English' | 'Banglish' => {
+export const detectReplyLanguage = (message: string): ReplyLanguage => {
   if (/[\u0980-\u09FF]/.test(message)) return 'Bangla';
   const tokens = message.toLowerCase().match(/[a-z]+/g) ?? [];
   const hits = tokens.filter((token) => BANGLISH_MARKERS.has(token)).length;
   return hits > 0 ? 'Banglish' : 'English';
 };
 
-const languageInstruction = (language: 'Bangla' | 'English' | 'Banglish') => {
+const languageInstruction = (language: ReplyLanguage) => {
   if (language === 'Bangla') return 'Bangla (Bengali script)';
   if (language === 'Banglish') return 'Banglish (romanized Bangla, Latin script only, no Bengali characters except ৳)';
   return 'English';
+};
+
+const LOGIN_ACTION_LABELS: Record<ReplyLanguage, string> = {
+  Bangla: 'সাইন ইন করুন',
+  Banglish: 'Sign in korun',
+  English: 'Sign in',
+};
+
+const buildAction = (context: AssistantContext, language: ReplyLanguage): AiAction | null => {
+  const needsLogin =
+    context.cartAction?.status === 'not_logged_in' || Boolean(context.loginRequired);
+  if (!needsLogin) return null;
+  return {
+    type: 'login',
+    label: LOGIN_ACTION_LABELS[language],
+    href: '/login?callbackUrl=%2Fdashboard%2Fcustomer',
+  };
 };
 
 const buildContents = (message: string, history: HistoryTurn[], context: AssistantContext) => {
@@ -97,6 +124,9 @@ export async function generateReply(
 ): Promise<AiReply> {
   const history = sanitizeHistory(rawHistory);
   const context = await buildAssistantContext(user, message);
+  const language = detectReplyLanguage(message);
+  const action = buildAction(context, language);
+  const cartUpdated = context.cartAction?.status === 'added';
   const contents = buildContents(message, history, context);
   const ai = getAiClient();
 
@@ -115,12 +145,16 @@ export async function generateReply(
     reply,
     products: suggestProducts(reply, context),
     conversationId: randomUUID(),
+    ...(action ? { action } : {}),
+    ...(cartUpdated ? { cartUpdated: true } : {}),
   };
 }
 
 export type StreamHandlers = {
   onStatus: (status: 'thinking' | 'searching_catalog') => void;
   onProducts: (items: CatalogueItem[]) => void;
+  onAction: (action: AiAction | null) => void;
+  onCartUpdated: () => void;
   onDelta: (text: string) => void;
   onDone: (conversationId: string) => void;
   onError: (code: string, message: string) => void;
@@ -140,8 +174,14 @@ export async function streamReply(
     if (handlers.signal.aborted) return;
 
     handlers.onStatus('searching_catalog');
-    const shownProducts = context.budgetBasket?.items ?? context.catalogue.slice(0, 6);
+    const language = detectReplyLanguage(message);
+    const action = buildAction(context, language);
+    const shownProducts =
+      context.budgetBasket?.items ??
+      (context.cartAction ? context.catalogue.slice(0, 1) : context.catalogue.slice(0, 6));
     handlers.onProducts(shownProducts);
+    handlers.onAction(action);
+    if (context.cartAction?.status === 'added') handlers.onCartUpdated();
 
     const contents = buildContents(message, history, context);
     const ai = getAiClient();
