@@ -39,7 +39,7 @@ type AiReply = {
   cartUpdated?: boolean;
 };
 
-export type ReplyLanguage = 'Bangla' | 'English' | 'Banglish';
+export type ReplyLanguage = 'Bangla' | 'English';
 
 const MAX_HISTORY_TURNS = 6;
 const MAX_OUTPUT_TOKENS = 900;
@@ -84,14 +84,15 @@ export const detectReplyLanguage = (message: string): ReplyLanguage => {
   return hits > 0 ? 'Bangla' : 'English';
 };
 
-const languageInstruction = (language: ReplyLanguage) => {
-  if (language === 'Bangla' || language === 'Banglish') {
-    return 'Bangla (Bengali script only; if the user wrote Banglish, translate the reply fully into Bengali script)';
-  }
-  return 'English';
-};
+const languageInstruction = (language: ReplyLanguage) =>
+  language === 'Bangla'
+    ? 'Bangla (Bengali script only; if the user wrote Banglish, translate the reply fully into Bengali script)'
+    : 'English';
 
-const ACTION_LABELS: Record<'Bangla' | 'English', Record<AiActionType, string>> = {
+const isCartUpdated = (context: AssistantContext) =>
+  context.cartAction?.status === 'added' || context.cartAction?.status === 'added_basket';
+
+const ACTION_LABELS: Record<ReplyLanguage, Record<AiActionType, string>> = {
   Bangla: {
     login: 'সাইন ইন করুন',
     shop: 'শপ দেখুন',
@@ -144,10 +145,8 @@ const buildActions = (context: AssistantContext, language: ReplyLanguage): AiAct
   }
 
   if (role === 'customer') {
-    const cartTouched =
-      context.cartAction?.status === 'added' || context.cartAction?.status === 'added_basket';
     const actions: AiAction[] = [];
-    if (cartTouched) {
+    if (isCartUpdated(context)) {
       actions.push({ type: 'cart', label: labels.cart, href: '/dashboard/customer/cart' });
       actions.push({
         type: 'checkout',
@@ -163,12 +162,11 @@ const buildActions = (context: AssistantContext, language: ReplyLanguage): AiAct
   }
 
   if (role === 'manager') {
-    const labels2 = labels;
     return [
-      { type: 'dashboard', label: labels2.dashboard, href: '/dashboard/manager' },
-      { type: 'manager-orders', label: labels2['manager-orders'], href: '/dashboard/manager/orders' },
-      { type: 'store', label: labels2.store, href: '/dashboard/manager/my-store' },
-      { type: 'add-product', label: labels2['add-product'], href: '/dashboard/manager/add-product' },
+      { type: 'dashboard', label: labels.dashboard, href: '/dashboard/manager' },
+      { type: 'manager-orders', label: labels['manager-orders'], href: '/dashboard/manager/orders' },
+      { type: 'store', label: labels.store, href: '/dashboard/manager/my-store' },
+      { type: 'add-product', label: labels['add-product'], href: '/dashboard/manager/add-product' },
     ];
   }
 
@@ -223,8 +221,7 @@ export async function generateReply(
   const context = await buildAssistantContext(user, message);
   const language = detectReplyLanguage(message);
   const actions = buildActions(context, language);
-  const cartUpdated =
-    context.cartAction?.status === 'added' || context.cartAction?.status === 'added_basket';
+  const cartUpdated = isCartUpdated(context);
   const contents = buildContents(message, history, context);
   const ai = getAiClient();
 
@@ -278,12 +275,7 @@ export async function streamReply(
       context.budgetBasket?.items ?? context.catalogue.slice(0, 6);
     handlers.onProducts(shownProducts);
     handlers.onActions(actions);
-    if (
-      context.cartAction?.status === 'added' ||
-      context.cartAction?.status === 'added_basket'
-    ) {
-      handlers.onCartUpdated();
-    }
+    if (isCartUpdated(context)) handlers.onCartUpdated();
 
     const contents = buildContents(message, history, context);
     const ai = getAiClient();

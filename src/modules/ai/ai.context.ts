@@ -508,17 +508,10 @@ const resolveCartQuantity = (item: CatalogueItem, info: QuantityInfo | null): nu
   const productUnit = parseProductUnit(item.unit);
   if (requestedUnit && productUnit && requestedUnit.dim === productUnit.dim && productUnit.base > 0) {
     const ratio = requestedUnit.base / productUnit.base;
-    if (ratio >= 1) {
-      qty = Math.abs(ratio - Math.round(ratio)) < 0.001 ? Math.round(ratio) : Math.round(ratio);
-    } else {
-      qty = 1;
-    }
+    qty = ratio >= 1 ? Math.round(ratio) : 1;
   }
   return Math.min(999, Math.max(1, qty));
 };
-
-// Backwards-compatible alias kept for the catalogue search helper.
-const extractKeywords = extractSearchTerms;
 
 const buildBudgetBasket = (items: CatalogueItem[], budget: number): BudgetBasket | null => {
   const affordable = items
@@ -638,6 +631,8 @@ const toCatalogueItem = (
   };
 };
 
+const EMPTY_CATALOGUE = { items: [] as CatalogueItem[], budgetBasket: null as BudgetBasket | null };
+
 const findCatalogueProducts = async ({
   budget,
   categories,
@@ -650,12 +645,10 @@ const findCatalogueProducts = async ({
   includeUnfiltered?: boolean;
 }): Promise<{ items: CatalogueItem[]; budgetBasket: BudgetBasket | null }> => {
   const storeIds = await Store.find({ approvalStatus: 'approved', isActive: true }).distinct('_id');
-  if (storeIds.length === 0) return { items: [], budgetBasket: null };
+  if (storeIds.length === 0) return EMPTY_CATALOGUE;
 
   const filtered = categories.length > 0 || keywords.length > 0;
-  if (!filtered && budget === null && !includeUnfiltered) {
-    return { items: [], budgetBasket: null };
-  }
+  if (!filtered && budget === null && !includeUnfiltered) return EMPTY_CATALOGUE;
 
   const filter: Record<string, unknown> = {
     isActive: true,
@@ -674,7 +667,7 @@ const findCatalogueProducts = async ({
     .sort({ isFeatured: -1, stock: -1, createdAt: -1 })
     .limit(fetchLimit)
     .lean();
-  if (products.length === 0) return { items: [], budgetBasket: null };
+  if (products.length === 0) return EMPTY_CATALOGUE;
 
   const stores = await Store.find({ _id: { $in: products.map((product) => product.storeId) } })
     .select('name')
@@ -685,9 +678,7 @@ const findCatalogueProducts = async ({
 
   if (budget !== null) {
     const budgetBasket = buildBudgetBasket(items, budget);
-    return budgetBasket
-      ? { items: budgetBasket.items, budgetBasket }
-      : { items: [], budgetBasket: null };
+    return budgetBasket ? { items: budgetBasket.items, budgetBasket } : EMPTY_CATALOGUE;
   }
 
   if (!filtered) {
@@ -767,11 +758,12 @@ const handleCartAction = async (
   const candidates = await findCartProductCandidates(keywords, categories);
   const topProduct = candidates[0]?.item;
 
-  if (!user) {
+  if (!user || user.role !== 'customer') {
+    const status = user ? 'not_customer' : 'not_logged_in';
     return {
       cartAction: {
         requested: true,
-        status: 'not_logged_in',
+        status,
         ...(topProduct
           ? {
               product: toCartProduct(topProduct),
@@ -779,36 +771,16 @@ const handleCartAction = async (
             }
           : {}),
       },
-      catalogue: topProduct ? [topProduct] : [],
+      catalogue: !user && topProduct ? [topProduct] : [],
     };
   }
 
-  if (user.role !== 'customer') {
+  if (keywords.length === 0 || !topProduct) {
     return {
       cartAction: {
         requested: true,
-        status: 'not_customer',
-        ...(topProduct
-          ? {
-              product: toCartProduct(topProduct),
-              requestedQuantity: resolveCartQuantity(topProduct, quantityInfo),
-            }
-          : {}),
+        status: keywords.length === 0 ? 'missing_product' : 'product_not_found',
       },
-      catalogue: [],
-    };
-  }
-
-  if (keywords.length === 0) {
-    return {
-      cartAction: { requested: true, status: 'missing_product' },
-      catalogue: [],
-    };
-  }
-
-  if (candidates.length === 0 || !topProduct) {
-    return {
-      cartAction: { requested: true, status: 'product_not_found' },
       catalogue: [],
     };
   }
@@ -842,36 +814,21 @@ const handleCartAction = async (
 
   const chosen = evaluated[0];
   const productSummary = toCartProduct(chosen.item);
+  const stockFailure = (status: 'out_of_stock' | 'insufficient_stock') => ({
+    cartAction: {
+      requested: true as const,
+      status,
+      product: productSummary,
+      requestedQuantity: chosen.requestedQuantity,
+      availableStock: status === 'out_of_stock' ? 0 : chosen.item.stock,
+      maxAddable: status === 'out_of_stock' ? 0 : chosen.maxAddable,
+      existingCartQuantity: chosen.existingCartQuantity,
+    },
+    catalogue: [chosen.item],
+  });
 
-  if (chosen.item.stock <= 0) {
-    return {
-      cartAction: {
-        requested: true,
-        status: 'out_of_stock',
-        product: productSummary,
-        requestedQuantity: chosen.requestedQuantity,
-        availableStock: 0,
-        maxAddable: 0,
-        existingCartQuantity: chosen.existingCartQuantity,
-      },
-      catalogue: [chosen.item],
-    };
-  }
-
-  if (!chosen.enough) {
-    return {
-      cartAction: {
-        requested: true,
-        status: 'insufficient_stock',
-        product: productSummary,
-        requestedQuantity: chosen.requestedQuantity,
-        availableStock: chosen.item.stock,
-        maxAddable: chosen.maxAddable,
-        existingCartQuantity: chosen.existingCartQuantity,
-      },
-      catalogue: [chosen.item],
-    };
-  }
+  if (chosen.item.stock <= 0) return stockFailure('out_of_stock');
+  if (!chosen.enough) return stockFailure('insufficient_stock');
 
   try {
     const cartView = await addToCart(user.authUserId, {
@@ -903,18 +860,7 @@ const handleCartAction = async (
     };
   } catch (error) {
     if ((error as { code?: string }).code === 'INSUFFICIENT_STOCK') {
-      return {
-        cartAction: {
-          requested: true,
-          status: 'insufficient_stock',
-          product: productSummary,
-          requestedQuantity: chosen.requestedQuantity,
-          availableStock: chosen.item.stock,
-          maxAddable: chosen.maxAddable,
-          existingCartQuantity: chosen.existingCartQuantity,
-        },
-        catalogue: [chosen.item],
-      };
+      return stockFailure('insufficient_stock');
     }
     return {
       cartAction: { requested: true, status: 'product_not_found' },
@@ -1316,22 +1262,19 @@ export async function buildAssistantContext(
 
   const basketAddIntent = addToCartIntent && budget !== null;
 
+  const loadCart = () => {
+    if (basketAddIntent) return handleBasketCartAction(user, budget as number);
+    if (addToCartIntent) return handleCartAction(user, message, keywords, categories);
+    return Promise.resolve(null);
+  };
+  const loadCatalogue = () => {
+    if (addToCartIntent || !needsCatalogue) return Promise.resolve(EMPTY_CATALOGUE);
+    return findCatalogueProducts({ budget, categories, keywords, includeUnfiltered: asksGroceryList });
+  };
+
   const [cartResult, catalogueResult, roleScope] = await Promise.all([
-    basketAddIntent
-      ? handleBasketCartAction(user, budget as number)
-      : addToCartIntent
-        ? handleCartAction(user, message, keywords, categories)
-        : Promise.resolve(null),
-    basketAddIntent || addToCartIntent
-      ? Promise.resolve({ items: [] as CatalogueItem[], budgetBasket: null as BudgetBasket | null })
-      : needsCatalogue
-        ? findCatalogueProducts({
-            budget,
-            categories,
-            keywords,
-            includeUnfiltered: asksGroceryList,
-          })
-        : Promise.resolve({ items: [] as CatalogueItem[], budgetBasket: null as BudgetBasket | null }),
+    loadCart(),
+    loadCatalogue(),
     buildRoleScope(user),
   ]);
 
