@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import ApiError from './ApiError';
+import ApiError from './ApiError.js';
 
 export const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

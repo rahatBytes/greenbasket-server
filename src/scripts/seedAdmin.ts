@@ -1,7 +1,7 @@
-import config from '../config';
-import { connectDB, getMongoClient } from '../config/db';
-import { getAuth } from '../config/auth';
-import { User } from '../modules/user/user.model';
+import config from '../config/index.js';
+import { connectDB, getMongoClient } from '../config/db.js';
+import { getAuth } from '../config/auth.js';
+import { User } from '../modules/user/user.model.js';
 
 const main = async () => {
   if (!config.seedAdminEmail || !config.seedAdminPassword) {

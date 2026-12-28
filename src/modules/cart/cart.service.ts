@@ -1,10 +1,10 @@
-import { Cart } from './cart.model';
-import { Product } from '../product/product.model';
-import { Store } from '../store/store.model';
-import type { CartAddInput, CartUpdateInput } from './cart.validation';
-import ApiError from '../../utils/ApiError';
-import config from '../../config';
-import { round2 } from '../../utils/helpers';
+import { Cart } from './cart.model.js';
+import { Product } from '../product/product.model.js';
+import { Store } from '../store/store.model.js';
+import type { CartAddInput, CartUpdateInput } from './cart.validation.js';
+import ApiError from '../../utils/ApiError.js';
+import config from '../../config/index.js';
+import { round2 } from '../../utils/helpers.js';
 
 type CartItemView = {
   productId: string;

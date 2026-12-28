@@ -1,18 +1,18 @@
 import type { Types } from 'mongoose';
 import mongoose from 'mongoose';
-import { Order } from './order.model';
-import { Product } from '../product/product.model';
-import { Store } from '../store/store.model';
-import { User } from '../user/user.model';
-import { Cart } from '../cart/cart.model';
-import { Transaction } from '../payment/payment.model';
-import { initPayment } from '../payment/payment.service';
-import type { CheckoutInput, OrdersQuery, UpdateOrderStatusInput } from './order.validation';
-import { ALLOWED_TRANSITIONS, type OrderStatus } from '../../config/constants';
-import config from '../../config';
-import ApiError from '../../utils/ApiError';
-import { buildMeta, getPagination, parseObjectId, round2 } from '../../utils/helpers';
-import { restockOrderItems } from '../../utils/inventory';
+import { Order } from './order.model.js';
+import { Product } from '../product/product.model.js';
+import { Store } from '../store/store.model.js';
+import { User } from '../user/user.model.js';
+import { Cart } from '../cart/cart.model.js';
+import { Transaction } from '../payment/payment.model.js';
+import { initPayment } from '../payment/payment.service.js';
+import type { CheckoutInput, OrdersQuery, UpdateOrderStatusInput } from './order.validation.js';
+import { ALLOWED_TRANSITIONS, type OrderStatus } from '../../config/constants.js';
+import config from '../../config/index.js';
+import ApiError from '../../utils/ApiError.js';
+import { buildMeta, getPagination, parseObjectId, round2 } from '../../utils/helpers.js';
+import { restockOrderItems } from '../../utils/inventory.js';
 
 function generateOrderNumber(): string {
   const now = new Date();

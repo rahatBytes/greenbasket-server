@@ -3,10 +3,10 @@ import {
   requireApprovedManager,
   requireAuth,
   requireRole,
-} from '../../middlewares/auth';
-import { uploadSingleImage } from '../../middlewares/upload';
-import validateRequest from '../../middlewares/validateRequest';
-import * as storeController from './store.controller';
+} from '../../middlewares/auth.js';
+import { uploadSingleImage } from '../../middlewares/upload.js';
+import validateRequest from '../../middlewares/validateRequest.js';
+import * as storeController from './store.controller.js';
 import {
   adminCreateStoreSchema,
   adminStoresQuerySchema,
@@ -14,7 +14,7 @@ import {
   createStoreSchema,
   storeApprovalSchema,
   updateStoreSchema,
-} from './store.validation';
+} from './store.validation.js';
 
 const router = Router();
 

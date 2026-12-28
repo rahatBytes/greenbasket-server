@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ORDER_STATUS } from '../../config/constants';
+import { ORDER_STATUS } from '../../config/constants.js';
 
 export const checkoutSchema = z.object({
   deliveryInfo: z.object({

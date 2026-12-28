@@ -1,15 +1,15 @@
 import { Router } from 'express';
-import { requireAuth, requireRole, requireSession } from '../../middlewares/auth';
-import { uploadSingleImage } from '../../middlewares/upload';
-import validateRequest from '../../middlewares/validateRequest';
-import * as userController from './user.controller';
+import { requireAuth, requireRole, requireSession } from '../../middlewares/auth.js';
+import { uploadSingleImage } from '../../middlewares/upload.js';
+import validateRequest from '../../middlewares/validateRequest.js';
+import * as userController from './user.controller.js';
 import {
   completeRegistrationSchema,
   managerApprovalSchema,
   managersQuerySchema,
   managerStatusSchema,
   updateProfileSchema,
-} from './user.validation';
+} from './user.validation.js';
 
 const router = Router();
 

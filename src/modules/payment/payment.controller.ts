@@ -1,12 +1,12 @@
 import type { Request, Response } from 'express';
-import config from '../../config';
-import ApiError from '../../utils/ApiError';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
-import { PAYMENT_METHODS } from '../../config/constants';
-import { Order } from '../order/order.model';
-import * as paymentService from './payment.service';
-import type { TransactionsQuery } from './payment.validation';
+import config from '../../config/index.js';
+import ApiError from '../../utils/ApiError.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
+import { PAYMENT_METHODS } from '../../config/constants.js';
+import { Order } from '../order/order.model.js';
+import * as paymentService from './payment.service.js';
+import type { TransactionsQuery } from './payment.validation.js';
 
 const redirectResult = (res: Response, status: 'success' | 'failed' | 'cancelled', tranId: string) => {
   const url = `${config.clientUrl}/payment/result?status=${status}&tranId=${encodeURIComponent(tranId)}`;

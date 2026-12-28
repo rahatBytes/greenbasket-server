@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { MongoClient } from 'mongodb';
-import config from './index';
+import config from './index.js';
 
 type DbCache = {
   conn: typeof mongoose | null;

@@ -1,25 +1,27 @@
+/// <reference path="./types/express.d.ts" />
+/// <reference path="./types/sslcommerz-lts.d.ts" />
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
 import helmet from 'helmet';
 import { toNodeHandler } from 'better-auth/node';
-import config from './config';
-import { getAuth } from './config/auth';
-import { globalLimiter } from './middlewares/rateLimit';
-import { globalErrorHandler } from './middlewares/globalErrorHandler';
-import notFound from './middlewares/notFound';
-import { ensureDb } from './middlewares/ensureDb';
-import sanitize from './middlewares/sanitize';
-import healthRoute from './modules/health/health.route';
-import userRoute from './modules/user/user.route';
-import storeRoute from './modules/store/store.route';
-import productRoute from './modules/product/product.route';
-import cartRoute from './modules/cart/cart.route';
-import orderRoute from './modules/order/order.route';
-import paymentRoute from './modules/payment/payment.route';
-import analyticsRoute from './modules/analytics/analytics.route';
-import aiRoute from './modules/ai/ai.route';
+import config from './config/index.js';
+import { getAuth } from './config/auth.js';
+import { globalLimiter } from './middlewares/rateLimit.js';
+import { globalErrorHandler } from './middlewares/globalErrorHandler.js';
+import notFound from './middlewares/notFound.js';
+import { ensureDb } from './middlewares/ensureDb.js';
+import sanitize from './middlewares/sanitize.js';
+import healthRoute from './modules/health/health.route.js';
+import userRoute from './modules/user/user.route.js';
+import storeRoute from './modules/store/store.route.js';
+import productRoute from './modules/product/product.route.js';
+import cartRoute from './modules/cart/cart.route.js';
+import orderRoute from './modules/order/order.route.js';
+import paymentRoute from './modules/payment/payment.route.js';
+import analyticsRoute from './modules/analytics/analytics.route.js';
+import aiRoute from './modules/ai/ai.route.js';
 
 const app = express();
 

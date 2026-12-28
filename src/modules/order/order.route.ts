@@ -1,13 +1,13 @@
 import { Router } from 'express';
-import { requireAuth, requireApprovedManager, requireApprovedStore, requireRole } from '../../middlewares/auth';
-import validateRequest from '../../middlewares/validateRequest';
-import * as orderController from './order.controller';
+import { requireAuth, requireApprovedManager, requireApprovedStore, requireRole } from '../../middlewares/auth.js';
+import validateRequest from '../../middlewares/validateRequest.js';
+import * as orderController from './order.controller.js';
 import {
   cancelOrderSchema,
   checkoutSchema,
   ordersQuerySchema,
   updateOrderStatusSchema,
-} from './order.validation';
+} from './order.validation.js';
 
 const router = Router();
 

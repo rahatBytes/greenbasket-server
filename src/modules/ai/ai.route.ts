@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { optionalAuth } from '../../middlewares/auth';
-import { aiLimiter } from '../../middlewares/rateLimit';
-import validateRequest from '../../middlewares/validateRequest';
-import * as aiController from './ai.controller';
-import { aiSchema } from './ai.controller';
+import { optionalAuth } from '../../middlewares/auth.js';
+import { aiLimiter } from '../../middlewares/rateLimit.js';
+import validateRequest from '../../middlewares/validateRequest.js';
+import * as aiController from './ai.controller.js';
+import { aiSchema } from './ai.controller.js';
 
 const router = Router();
 

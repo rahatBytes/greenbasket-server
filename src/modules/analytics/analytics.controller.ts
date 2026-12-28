@@ -1,7 +1,7 @@
-import ApiError from '../../utils/ApiError';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
-import * as analyticsService from './analytics.service';
+import ApiError from '../../utils/ApiError.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
+import * as analyticsService from './analytics.service.js';
 
 export const getAdminAnalytics = catchAsync(async (_req, res) => {
   const data = await analyticsService.getAdminAnalytics();

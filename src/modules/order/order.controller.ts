@@ -1,13 +1,13 @@
-import ApiError from '../../utils/ApiError';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
-import * as orderService from './order.service';
+import ApiError from '../../utils/ApiError.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
+import * as orderService from './order.service.js';
 import type {
   CancelOrderInput,
   CheckoutInput,
   OrdersQuery,
   UpdateOrderStatusInput,
-} from './order.validation';
+} from './order.validation.js';
 
 export const checkout = catchAsync(async (req, res) => {
   if (!req.authUser || !req.user) throw ApiError.unauthorized();

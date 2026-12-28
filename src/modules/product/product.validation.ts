@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CATEGORIES } from '../../config/constants';
+import { CATEGORIES } from '../../config/constants.js';
 
 const boolFromForm = z.preprocess((value) => {
   if (typeof value === 'boolean') return value;

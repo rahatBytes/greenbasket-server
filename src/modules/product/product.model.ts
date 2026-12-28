@@ -1,5 +1,5 @@
 import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
-import { CATEGORIES } from '../../config/constants';
+import { CATEGORIES } from '../../config/constants.js';
 
 export type ProductCategory = (typeof CATEGORIES)[number];
 

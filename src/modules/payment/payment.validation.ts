@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TRANSACTION_STATUSES } from '../../config/constants';
+import { TRANSACTION_STATUSES } from '../../config/constants.js';
 
 export const transactionsQuerySchema = z.object({
   status: z.enum(TRANSACTION_STATUSES).optional(),

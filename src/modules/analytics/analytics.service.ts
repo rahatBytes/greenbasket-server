@@ -1,11 +1,11 @@
-import { Order } from '../order/order.model';
-import { Product } from '../product/product.model';
-import { Store } from '../store/store.model';
-import { Transaction } from '../payment/payment.model';
-import { User } from '../user/user.model';
+import { Order } from '../order/order.model.js';
+import { Product } from '../product/product.model.js';
+import { Store } from '../store/store.model.js';
+import { Transaction } from '../payment/payment.model.js';
+import { User } from '../user/user.model.js';
 import type { Types } from 'mongoose';
-import { ACTIVE_ORDER_STATUSES, LOW_STOCK_MAX } from '../../config/constants';
-import ApiError from '../../utils/ApiError';
+import { ACTIVE_ORDER_STATUSES, LOW_STOCK_MAX } from '../../config/constants.js';
+import ApiError from '../../utils/ApiError.js';
 
 const sixMonthsAgo = () => {
   const date = new Date();

@@ -3,15 +3,15 @@ import {
   requireApprovedManager,
   requireApprovedStore,
   requireAuth,
-} from '../../middlewares/auth';
-import { uploadSingleImage } from '../../middlewares/upload';
-import validateRequest from '../../middlewares/validateRequest';
-import * as productController from './product.controller';
+} from '../../middlewares/auth.js';
+import { uploadSingleImage } from '../../middlewares/upload.js';
+import validateRequest from '../../middlewares/validateRequest.js';
+import * as productController from './product.controller.js';
 import {
   createProductSchema,
   productQuerySchema,
   updateProductSchema,
-} from './product.validation';
+} from './product.validation.js';
 
 const router = Router();
 

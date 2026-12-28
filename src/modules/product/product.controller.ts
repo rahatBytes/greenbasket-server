@@ -1,9 +1,9 @@
-import { uploadImageBuffer } from '../../config/cloudinary';
-import ApiError from '../../utils/ApiError';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
-import * as productService from './product.service';
-import type { CreateProductInput, ProductQuery, UpdateProductInput } from './product.validation';
+import { uploadImageBuffer } from '../../config/cloudinary.js';
+import ApiError from '../../utils/ApiError.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
+import * as productService from './product.service.js';
+import type { CreateProductInput, ProductQuery, UpdateProductInput } from './product.validation.js';
 
 const uploadProductImage = async (file: Express.Multer.File | undefined): Promise<string> => {
   if (!file) throw ApiError.badRequest('Product image is required', 'IMAGE_REQUIRED');

@@ -1,9 +1,9 @@
 import type { PipelineStage, SortOrder, Types } from 'mongoose';
-import { Product, type IProduct } from './product.model';
-import { Store } from '../store/store.model';
-import type { CreateProductInput, ProductQuery, UpdateProductInput } from './product.validation';
-import ApiError from '../../utils/ApiError';
-import { buildMeta, escapeRegex, getPagination, parseObjectId } from '../../utils/helpers';
+import { Product, type IProduct } from './product.model.js';
+import { Store } from '../store/store.model.js';
+import type { CreateProductInput, ProductQuery, UpdateProductInput } from './product.validation.js';
+import ApiError from '../../utils/ApiError.js';
+import { buildMeta, escapeRegex, getPagination, parseObjectId } from '../../utils/helpers.js';
 
 type ProductLike = Pick<IProduct, 'regularPrice' | 'discountedPrice'>;
 

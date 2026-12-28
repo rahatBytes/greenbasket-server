@@ -1,11 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
 import { fromNodeHeaders } from 'better-auth/node';
-import { getAuth } from '../config/auth';
-import type { Role } from '../config/constants';
-import { Store } from '../modules/store/store.model';
-import { User } from '../modules/user/user.model';
-import ApiError from '../utils/ApiError';
-import catchAsync from '../utils/catchAsync';
+import { getAuth } from '../config/auth.js';
+import type { Role } from '../config/constants.js';
+import { Store } from '../modules/store/store.model.js';
+import { User } from '../modules/user/user.model.js';
+import ApiError from '../utils/ApiError.js';
+import catchAsync from '../utils/catchAsync.js';
 
 export const requireSession = catchAsync(async (req, _res, next) => {
   const auth = await getAuth();

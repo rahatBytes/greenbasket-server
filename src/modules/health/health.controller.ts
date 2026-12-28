@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
-import { pingDb } from '../../config/db';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
+import { pingDb } from '../../config/db.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
 
 export const getHealth = (_req: Request, res: Response) => {
   sendResponse(res, {

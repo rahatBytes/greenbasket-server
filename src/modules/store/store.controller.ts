@@ -1,8 +1,8 @@
-import { uploadImageBuffer } from '../../config/cloudinary';
-import ApiError from '../../utils/ApiError';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
-import * as storeService from './store.service';
+import { uploadImageBuffer } from '../../config/cloudinary.js';
+import ApiError from '../../utils/ApiError.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
+import * as storeService from './store.service.js';
 import type {
   AdminCreateStoreInput,
   AdminStoresQuery,
@@ -10,7 +10,7 @@ import type {
   CreateStoreInput,
   StoreApprovalInput,
   UpdateStoreInput,
-} from './store.validation';
+} from './store.validation.js';
 
 const uploadStoreCover = async (file: Express.Multer.File | undefined): Promise<string> => {
   if (!file) throw ApiError.badRequest('Cover image is required', 'IMAGE_REQUIRED');

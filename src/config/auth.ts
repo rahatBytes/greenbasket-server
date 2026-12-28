@@ -1,8 +1,8 @@
 import { betterAuth } from 'better-auth';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
-import config from './index';
-import { getMongoClient } from './db';
-import { sendPasswordResetEmail } from './mailer';
+import config from './index.js';
+import { getMongoClient } from './db.js';
+import { sendPasswordResetEmail } from './mailer.js';
 
 const buildAuth = async () => {
   if (!config.betterAuthSecret) {

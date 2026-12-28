@@ -4,15 +4,15 @@ import {
   CATEGORIES,
   LOW_STOCK_MAX,
   ORDER_STATUS,
-} from '../../config/constants';
-import { Cart } from '../cart/cart.model';
-import { addToCart } from '../cart/cart.service';
-import { Order } from '../order/order.model';
-import { Transaction } from '../payment/payment.model';
-import { Product } from '../product/product.model';
-import { Store } from '../store/store.model';
-import { User, type IUser } from '../user/user.model';
-import { escapeRegex } from '../../utils/helpers';
+} from '../../config/constants.js';
+import { Cart } from '../cart/cart.model.js';
+import { addToCart } from '../cart/cart.service.js';
+import { Order } from '../order/order.model.js';
+import { Transaction } from '../payment/payment.model.js';
+import { Product } from '../product/product.model.js';
+import { Store } from '../store/store.model.js';
+import { User, type IUser } from '../user/user.model.js';
+import { escapeRegex } from '../../utils/helpers.js';
 
 export type ViewerRole = 'guest' | 'customer' | 'manager' | 'admin';
 

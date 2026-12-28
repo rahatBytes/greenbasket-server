@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { requireAuth, requireApprovedManager, requireApprovedStore, requireRole } from '../../middlewares/auth';
-import * as analyticsController from './analytics.controller';
+import { requireAuth, requireApprovedManager, requireApprovedStore, requireRole } from '../../middlewares/auth.js';
+import * as analyticsController from './analytics.controller.js';
 
 const router = Router();
 

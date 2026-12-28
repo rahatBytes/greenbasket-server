@@ -1,5 +1,5 @@
 import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
-import { ORDER_PAYMENT_STATUSES, ORDER_STATUS } from '../../config/constants';
+import { ORDER_PAYMENT_STATUSES, ORDER_STATUS } from '../../config/constants.js';
 
 export type OrderStatus = (typeof ORDER_STATUS)[number];
 export type OrderPaymentStatus = (typeof ORDER_PAYMENT_STATUSES)[number];

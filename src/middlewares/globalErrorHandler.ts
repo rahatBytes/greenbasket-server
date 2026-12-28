@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { ZodError } from 'zod';
 import multer from 'multer';
-import ApiError from '../utils/ApiError';
+import ApiError from '../utils/ApiError.js';
 
 type MongoErrorLike = {
   code?: number;

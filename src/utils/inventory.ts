@@ -1,5 +1,5 @@
 import type { Types } from 'mongoose';
-import { Product } from '../modules/product/product.model';
+import { Product } from '../modules/product/product.model.js';
 
 export async function restockOrderItems(
   items: { productId: Types.ObjectId; quantity: number }[]

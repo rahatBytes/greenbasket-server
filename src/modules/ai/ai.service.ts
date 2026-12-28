@@ -1,11 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
 import { randomUUID } from 'node:crypto';
 import type { HydratedDocument } from 'mongoose';
-import config from '../../config';
-import type { IUser } from '../user/user.model';
-import { buildAssistantContext, type AssistantContext, type CatalogueItem } from './ai.context';
-import { SYSTEM_PROMPT } from './ai.prompt';
-import ApiError from '../../utils/ApiError';
+import config from '../../config/index.js';
+import type { IUser } from '../user/user.model.js';
+import { buildAssistantContext, type AssistantContext, type CatalogueItem } from './ai.context.js';
+import { SYSTEM_PROMPT } from './ai.prompt.js';
+import ApiError from '../../utils/ApiError.js';
 
 type HistoryTurn = { role: 'user' | 'model'; content: string };
 

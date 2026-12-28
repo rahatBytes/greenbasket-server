@@ -1,5 +1,5 @@
 import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
-import { ACCOUNT_STATUSES, MANAGER_APPROVAL_STATUSES, ROLES } from '../../config/constants';
+import { ACCOUNT_STATUSES, MANAGER_APPROVAL_STATUSES, ROLES } from '../../config/constants.js';
 
 export type UserRole = (typeof ROLES)[number];
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];

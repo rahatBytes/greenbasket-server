@@ -1,5 +1,5 @@
 import mongoose, { Schema, model, type Model, type Types } from 'mongoose';
-import { REFUND_STATUSES, TRANSACTION_STATUSES } from '../../config/constants';
+import { REFUND_STATUSES, TRANSACTION_STATUSES } from '../../config/constants.js';
 
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number];
 export type RefundStatus = (typeof REFUND_STATUSES)[number];

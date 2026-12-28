@@ -1,5 +1,5 @@
-import { Store } from './store.model';
-import { User } from '../user/user.model';
+import { Store } from './store.model.js';
+import { User } from '../user/user.model.js';
 import type {
   AdminCreateStoreInput,
   AdminStoresQuery,
@@ -7,9 +7,9 @@ import type {
   CreateStoreInput,
   StoreApprovalInput,
   UpdateStoreInput,
-} from './store.validation';
-import ApiError from '../../utils/ApiError';
-import { buildMeta, escapeRegex, getPagination, parseObjectId } from '../../utils/helpers';
+} from './store.validation.js';
+import ApiError from '../../utils/ApiError.js';
+import { buildMeta, escapeRegex, getPagination, parseObjectId } from '../../utils/helpers.js';
 
 export async function listPublicStores() {
   return Store.find({ approvalStatus: 'approved', isActive: true })

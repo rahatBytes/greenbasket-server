@@ -1,8 +1,8 @@
-import ApiError from '../../utils/ApiError';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
-import * as cartService from './cart.service';
-import type { CartAddInput, CartUpdateInput } from './cart.validation';
+import ApiError from '../../utils/ApiError.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
+import * as cartService from './cart.service.js';
+import type { CartAddInput, CartUpdateInput } from './cart.validation.js';
 
 export const getCart = catchAsync(async (req, res) => {
   if (!req.authUser) throw ApiError.unauthorized();

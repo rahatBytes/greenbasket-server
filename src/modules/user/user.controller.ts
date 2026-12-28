@@ -1,15 +1,15 @@
-import { uploadImageBuffer } from '../../config/cloudinary';
-import catchAsync from '../../utils/catchAsync';
-import sendResponse from '../../utils/sendResponse';
-import ApiError from '../../utils/ApiError';
-import * as userService from './user.service';
+import { uploadImageBuffer } from '../../config/cloudinary.js';
+import catchAsync from '../../utils/catchAsync.js';
+import sendResponse from '../../utils/sendResponse.js';
+import ApiError from '../../utils/ApiError.js';
+import * as userService from './user.service.js';
 import type {
   CompleteRegistrationInput,
   ManagerApprovalInput,
   ManagersQuery,
   ManagerStatusInput,
   UpdateProfileInput,
-} from './user.validation';
+} from './user.validation.js';
 
 export const completeRegistration = catchAsync(async (req, res) => {
   if (!req.authUser) throw ApiError.unauthorized();

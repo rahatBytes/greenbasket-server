@@ -1,5 +1,5 @@
 import mongoose, { Schema, model, type Model } from 'mongoose';
-import { STORE_APPROVAL_STATUSES } from '../../config/constants';
+import { STORE_APPROVAL_STATUSES } from '../../config/constants.js';
 
 export type StoreApprovalStatus = (typeof STORE_APPROVAL_STATUSES)[number];
 

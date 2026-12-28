@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { requireAuth, requireRole } from '../../middlewares/auth';
-import validateRequest from '../../middlewares/validateRequest';
-import * as cartController from './cart.controller';
-import { cartAddSchema, cartUpdateSchema } from './cart.validation';
+import { requireAuth, requireRole } from '../../middlewares/auth.js';
+import validateRequest from '../../middlewares/validateRequest.js';
+import * as cartController from './cart.controller.js';
+import { cartAddSchema, cartUpdateSchema } from './cart.validation.js';
 
 const router = Router();
 

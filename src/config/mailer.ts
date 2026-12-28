@@ -1,5 +1,5 @@
 import { Resend } from 'resend';
-import config from './index';
+import config from './index.js';
 
 let resendClient: Resend | null = null;
 

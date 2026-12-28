@@ -1,14 +1,14 @@
 import type { Types } from 'mongoose';
-import { User } from './user.model';
+import { User } from './user.model.js';
 import type {
   CompleteRegistrationInput,
   ManagerApprovalInput,
   ManagersQuery,
   ManagerStatusInput,
   UpdateProfileInput,
-} from './user.validation';
-import { buildMeta, escapeRegex, getPagination, parseObjectId } from '../../utils/helpers';
-import ApiError from '../../utils/ApiError';
+} from './user.validation.js';
+import { buildMeta, escapeRegex, getPagination, parseObjectId } from '../../utils/helpers.js';
+import ApiError from '../../utils/ApiError.js';
 
 type AuthUser = {
   id: string;

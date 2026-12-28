@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { connectDB } from '../config/db';
+import { connectDB } from '../config/db.js';
 
 export const ensureDb = async (_req: Request, _res: Response, next: NextFunction) => {
   try {

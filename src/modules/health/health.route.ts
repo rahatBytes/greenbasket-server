@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getHealth, getReadiness } from './health.controller';
+import { getHealth, getReadiness } from './health.controller.js';
 
 const router = Router();
 
