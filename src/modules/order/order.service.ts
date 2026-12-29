@@ -27,7 +27,8 @@ function generateOrderNumber(): string {
 export async function checkout(
   authUserId: string,
   customer: { _id: Types.ObjectId; name: string; email: string; phone?: string },
-  input: CheckoutInput
+  input: CheckoutInput,
+  requestOrigin?: string
 ) {
   const cart = await Cart.findOne({ userId: authUserId }).lean();
   if (!cart || !cart.items.length) {
@@ -250,6 +251,7 @@ export async function checkout(
       amount: ordersSummary.reduce((sum, order) => sum + order.totalAmount, 0),
       customer,
       deliveryInfo: input.deliveryInfo,
+      requestOrigin,
     });
   } catch (error) {
     await rollbackFailedCheckout({ transactionId, orderIds });

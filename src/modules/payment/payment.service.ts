@@ -11,21 +11,36 @@ import { restockOrderItems } from '../../utils/inventory.js';
 
 type DeliveryInfo = { customerName: string; contactNumber: string; deliveryAddress: string };
 
+const LOCAL_HOST_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+
+// SSLCommerz calls back the public server origin. If SERVER_URL is missing or
+// points to localhost (e.g. a stale Vercel env), use the origin this request
+// actually reached instead so the gateway callback can never target localhost.
+export function resolveCallbackBaseUrl(requestOrigin?: string): string {
+  const configured = config.serverUrl;
+  if (configured && !LOCAL_HOST_RE.test(configured)) return configured;
+  const origin = requestOrigin?.trim().replace(/\/+$/, '');
+  if (origin && !LOCAL_HOST_RE.test(origin)) return origin;
+  return origin || configured;
+}
+
 export async function initPayment(params: {
   transactionId: string;
   amount: number;
   customer: { name: string; email: string; phone?: string };
   deliveryInfo: DeliveryInfo;
+  requestOrigin?: string;
 }) {
   const ssl = new SSLCommerzPayment(config.sslStoreId, config.sslStorePass, config.sslIsLive);
+  const callbackBaseUrl = resolveCallbackBaseUrl(params.requestOrigin);
   const payload = {
     total_amount: params.amount,
     currency: 'BDT',
     tran_id: params.transactionId,
-    success_url: `${config.serverUrl}/api/v1/payments/ssl/success`,
-    fail_url: `${config.serverUrl}/api/v1/payments/ssl/fail`,
-    cancel_url: `${config.serverUrl}/api/v1/payments/ssl/cancel`,
-    ipn_url: `${config.serverUrl}/api/v1/payments/ssl/ipn`,
+    success_url: `${callbackBaseUrl}/api/v1/payments/ssl/success`,
+    fail_url: `${callbackBaseUrl}/api/v1/payments/ssl/fail`,
+    cancel_url: `${callbackBaseUrl}/api/v1/payments/ssl/cancel`,
+    ipn_url: `${callbackBaseUrl}/api/v1/payments/ssl/ipn`,
     product_name: 'GreenBasket Order',
     product_category: 'grocery',
     product_profile: 'general',

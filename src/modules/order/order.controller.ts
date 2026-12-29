@@ -11,10 +11,12 @@ import type {
 
 export const checkout = catchAsync(async (req, res) => {
   if (!req.authUser || !req.user) throw ApiError.unauthorized();
+  const requestOrigin = `${req.protocol}://${req.get('host')}`;
   const data = await orderService.checkout(
     req.authUser.id,
     req.user,
-    req.body as CheckoutInput
+    req.body as CheckoutInput,
+    requestOrigin
   );
   sendResponse(res, { statusCode: 201, message: 'Checkout created', data });
 });
