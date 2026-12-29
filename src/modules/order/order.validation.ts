@@ -28,6 +28,7 @@ export const cancelOrderSchema = z.object({
 
 export const ordersQuerySchema = z.object({
   status: z.enum(ORDER_STATUS).optional(),
+  needsConfirmation: z.enum(['true', 'false']).optional(),
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
@@ -36,3 +37,9 @@ export type CheckoutInput = z.infer<typeof checkoutSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
 export type OrdersQuery = z.infer<typeof ordersQuerySchema>;
+export type OrderEmailPayload = {
+  orderNumber: string;
+  totalAmount: number;
+  items: { name: string; quantity: number; unitPrice: number }[];
+  cancelReason?: string;
+};

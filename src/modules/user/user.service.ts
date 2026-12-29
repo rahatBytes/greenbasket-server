@@ -40,6 +40,7 @@ export async function completeRegistration(authUser: AuthUser, input: CompleteRe
       name: input.name ?? authUser.name,
       photoURL: input.photoURL || authUser.image || undefined,
       phone: input.phone,
+      address: input.address || undefined,
       role: input.role,
       managerApprovalStatus: input.role === 'manager' ? 'pending' : 'not_applicable',
     });

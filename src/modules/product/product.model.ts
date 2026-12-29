@@ -56,6 +56,10 @@ productSchema.virtual('isSpecialOffer').get(function (this: IProduct): boolean {
 });
 
 productSchema.index({ storeId: 1, isActive: 1, category: 1 });
+productSchema.index({ isActive: 1, storeId: 1, category: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, storeId: 1, isFeatured: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, storeId: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, storeId: 1, name: 1 });
 productSchema.index({ name: 'text', description: 'text' });
 
 export const Product: Model<IProduct> =

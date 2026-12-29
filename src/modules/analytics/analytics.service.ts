@@ -25,6 +25,7 @@ export async function getAdminAnalytics() {
     totalStores,
     pendingStores,
     totalProducts,
+    lowStockCount,
   ] = await Promise.all([
     Transaction.aggregate<{ total: number }>([
       { $match: { status: 'paid' } },
@@ -37,9 +38,10 @@ export async function getAdminAnalytics() {
     Store.countDocuments({ approvalStatus: 'approved' }),
     Store.countDocuments({ approvalStatus: 'pending' }),
     Product.countDocuments({ isActive: true }),
+    Product.countDocuments({ isActive: true, stock: { $lte: LOW_STOCK_MAX } }),
   ]);
 
-  const [monthlyRevenue, orderStatusBreakdown, recentTransactions] = await Promise.all([
+  const [monthlyRevenue, orderStatusBreakdown, recentTransactions, lowStockProducts] = await Promise.all([
     Transaction.aggregate<{ month: string; revenue: number }>([
       { $match: { status: 'paid', createdAt: { $gte: sixMonthsAgo() } } },
       { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, revenue: { $sum: '$amount' } } },
@@ -56,6 +58,11 @@ export async function getAdminAnalytics() {
       .sort({ createdAt: -1 })
       .limit(5)
       .lean(),
+    Product.find({ isActive: true, stock: { $lte: LOW_STOCK_MAX } })
+      .select('name storeName unit stock category')
+      .sort({ stock: 1, name: 1 })
+      .limit(10)
+      .lean(),
   ]);
 
   return {
@@ -68,11 +75,13 @@ export async function getAdminAnalytics() {
       totalStores,
       pendingStores,
       totalProducts,
+      lowStockProducts: lowStockCount,
     },
     charts: {
       monthlyRevenue,
       orderStatusBreakdown,
       recentTransactions,
+      lowStockProducts,
     },
   };
 }

@@ -14,6 +14,7 @@ import ApiError from '../../utils/ApiError.js';
 import { buildMeta, getPagination, parseObjectId, round2 } from '../../utils/helpers.js';
 import { restockOrderItems } from '../../utils/inventory.js';
 import { getExpiredOfferProductIds } from '../offer/offer.helpers.js';
+import { sendOrderEmail, type OrderEmailEvent } from '../../config/mailer.js';
 
 function generateOrderNumber(): string {
   const now = new Date();
@@ -297,6 +298,42 @@ async function rollbackFailedCheckout(params: {
   );
 }
 
+async function notifyOrderEmail(
+  order: { customerId: Types.ObjectId; orderNumber: string; totalAmount: number; items: { name: string; quantity: number; unitPrice: number }[]; cancelReason?: string },
+  event: OrderEmailEvent,
+  options: { cancelReason?: string; refundPending?: boolean } = {}
+) {
+  try {
+    const customer = await User.findById(order.customerId).select('name email').lean();
+    if (!customer?.email) return;
+    await sendOrderEmail({
+      event,
+      to: customer.email,
+      customerName: customer.name,
+      order: {
+        orderNumber: order.orderNumber,
+        totalAmount: order.totalAmount,
+        items: order.items,
+        cancelReason: options.cancelReason ?? order.cancelReason,
+      },
+      refundPending: options.refundPending,
+      ordersUrl: `${config.clientUrl}/dashboard/customer/orders`,
+    });
+  } catch (error) {
+    console.error(
+      `[orders] Could not send ${event} email for ${order.orderNumber}:`,
+      error instanceof Error ? error.message : error
+    );
+  }
+}
+
+const STATUS_EMAIL_EVENTS: Partial<Record<OrderStatus, OrderEmailEvent>> = {
+  confirmed: 'confirmed',
+  out_for_delivery: 'out_for_delivery',
+  delivered: 'delivered',
+  cancelled: 'cancelled',
+};
+
 export async function getMyOrders(customerId: Types.ObjectId, query: OrdersQuery) {
   const { page, limit, skip } = getPagination(query.page, query.limit);
   const filter: Record<string, unknown> = { customerId };
@@ -374,13 +411,21 @@ export async function cancelOrder(
     );
   }
 
+  await notifyOrderEmail(order, 'cancelled', { cancelReason: reason });
+  if (wasPaid) await notifyOrderEmail(order, 'refund_pending', { cancelReason: reason });
+
   return order;
 }
 
 export async function getStoreOrders(storeId: Types.ObjectId, query: OrdersQuery) {
   const { page, limit, skip } = getPagination(query.page, query.limit);
   const filter: Record<string, unknown> = { storeId };
-  if (query.status) filter.orderStatus = query.status;
+  if (query.needsConfirmation === 'true') {
+    filter.orderStatus = 'pending';
+    filter.paymentStatus = 'Paid';
+  } else if (query.status) {
+    filter.orderStatus = query.status;
+  }
 
   const [orders, total] = await Promise.all([
     Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -439,5 +484,15 @@ export async function updateOrderStatus(
   }
 
   await order.save();
+
+  const emailEvent = STATUS_EMAIL_EVENTS[order.orderStatus];
+  if (emailEvent) {
+    const cancelReason = order.orderStatus === 'cancelled' ? (input.note ?? order.cancelReason) : undefined;
+    await notifyOrderEmail(order, emailEvent, { cancelReason });
+    if (order.orderStatus === 'cancelled' && order.paymentStatus === 'Paid') {
+      await notifyOrderEmail(order, 'refund_pending', { cancelReason, refundPending: true });
+    }
+  }
+
   return { order, previousStatus };
 }

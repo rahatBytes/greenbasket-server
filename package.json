@@ -9,7 +9,8 @@
     "dev": "tsx watch src/server.ts",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "start": "tsx src/server.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/config/validateConfig.test.ts src/config/mailer.test.ts"
   },
   "keywords": [],
   "author": "",

@@ -8,6 +8,7 @@ import config from '../../config/index.js';
 import ApiError from '../../utils/ApiError.js';
 import { buildMeta, escapeRegex, getPagination } from '../../utils/helpers.js';
 import { restockOrderItems } from '../../utils/inventory.js';
+import { sendOrderEmail } from '../../config/mailer.js';
 
 type DeliveryInfo = { customerName: string; contactNumber: string; deliveryAddress: string };
 
@@ -190,6 +191,32 @@ export async function syncPaymentResult(params: {
   const customer = await User.findById(tx.customerId);
   if (customer) {
     await Cart.deleteOne({ userId: customer.authUserId });
+  }
+
+  try {
+    const paidOrders = await Order.find({ _id: { $in: tx.orderIds } })
+      .select('orderNumber totalAmount items')
+      .lean();
+    if (customer?.email) {
+      for (const order of paidOrders) {
+        await sendOrderEmail({
+          event: 'payment_success',
+          to: customer.email,
+          customerName: customer.name,
+          order: {
+            orderNumber: order.orderNumber,
+            totalAmount: order.totalAmount,
+            items: order.items,
+          },
+          ordersUrl: `${config.clientUrl}/dashboard/customer/orders`,
+        });
+      }
+    }
+  } catch (error) {
+    console.error(
+      `[payments] Could not send payment success email for ${tx.transactionId}:`,
+      error instanceof Error ? error.message : error
+    );
   }
 
   return claimed;

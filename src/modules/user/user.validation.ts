@@ -11,6 +11,7 @@ export const completeRegistrationSchema = z.object({
     .trim()
     .regex(/^[0-9+\-\s]{6,20}$/, 'Enter a valid phone number')
     .optional(),
+  address: z.string().trim().max(300, 'Address is too long').optional(),
 });
 
 export const updateProfileSchema = z.object({
